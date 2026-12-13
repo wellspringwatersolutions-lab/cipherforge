@@ -5,10 +5,9 @@ import { playSound, isMuted, loadMute, setMuted } from '../game/audio'
 import { spriteUrl } from '../game/sprites'
 import { blockerKeys, previewAction } from '../game/combat'
 import { intelOf, shroudRadius, tileHiddenFrom } from '../game/fog'
-import { dirToward, disk, ISO_H, ISO_PAD, ISO_W, keyOf, pathTo, reachable } from '../game/geometry'
+import { contentFrame, dirToward, disk, keyOf, pathTo, reachable } from '../game/geometry'
 import type { Tile } from '../game/geometry'
 import { logText, viewingTeam } from '../game/reducer'
-import { GRID } from '../game/types'
 import type { Action, ClassId, Dir, GameState, TeamId, Unit } from '../game/types'
 import { Board } from './Board'
 import type { DrawnUnit, TileMark } from './Board'
@@ -78,8 +77,11 @@ export function BattleScreen({
   const [locked, setLocked] = useState<Tile | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(60)
   const [walk, setWalk] = useState<{ id: string; path: Tile[]; step: number } | null>(null)
-  const [boardScale, setBoardScale] = useState(1)
+  const [fitScale, setFitScale] = useState(1)
+  const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const stageRef = useRef<HTMLDivElement>(null)
+  const zoomRef = useRef(1)
   const [cardOpen, setCardOpen] = useState(true)
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null)
   const dragging = useRef(false)
@@ -175,15 +177,28 @@ export function BattleScreen({
   }, [state.units, state.floats])
 
   useEffect(() => {
+    const frame = contentFrame()
     const fit = () => {
-      const width = GRID * ISO_W
-      const height = ISO_PAD + GRID * ISO_H + 8
-      const cover = Math.max(window.innerWidth / width, window.innerHeight / height)
-      setBoardScale(Math.max(cover, 130 / 58))
+      const margin = 16
+      const next = Math.min((window.innerWidth - margin * 2) / frame.width, (window.innerHeight - margin * 2) / frame.height)
+      setFitScale(next)
     }
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
+  }, [])
+
+  useEffect(() => {
+    const node = stageRef.current
+    if (!node) return
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const next = Math.min(2, Math.max(1, zoomRef.current * (event.deltaY < 0 ? 1.08 : 0.92)))
+      zoomRef.current = next
+      setZoom(next)
+    }
+    node.addEventListener('wheel', onWheel, { passive: false })
+    return () => node.removeEventListener('wheel', onWheel)
   }, [])
 
   useEffect(() => {
@@ -317,6 +332,7 @@ export function BattleScreen({
   function strike(x: number, y: number) {
     if (!active || walk) return
     const target = state.units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y)
+    setLocked(null)
     playSound(active.classId)
     setAttackFx({ classId: active.classId, from: { x: active.x, y: active.y }, to: { x, y } })
     if (target) {
@@ -327,6 +343,7 @@ export function BattleScreen({
     dispatch({ type: 'ACT', x, y })
   }
 
+  const frame = contentFrame()
   const resultTitle = state.winner === 'draw'
     ? 'Draw'
     : state.winner === 'a' && state.mode === 'ai'
@@ -343,6 +360,7 @@ export function BattleScreen({
         <div className="screen-flash" key={`${attackFx.classId}-${attackFx.to.x}-${attackFx.to.y}`} />
       )}
       <div
+        ref={stageRef}
         className="battle-stage"
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y, moved: false }
@@ -364,7 +382,13 @@ export function BattleScreen({
           }, 0)
         }}
       >
-        <div className="board-fit" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${boardScale})` }}>
+        <div
+          className="board-fit"
+          style={{
+            transformOrigin: `${frame.cx}px ${frame.cy}px`,
+            transform: `translate(${pan.x}px, ${pan.y}px) translate(${frame.shiftX}px, ${frame.shiftY}px) scale(${fitScale * zoom})`,
+          }}
+        >
         <Board
           units={[...drawn, ...dying.map((unit) => ({ unit, intel: 'full' as const, veiled: false, dying: true }))]}
           activeId={state.activeId}
@@ -452,13 +476,9 @@ export function BattleScreen({
               <span className="owner">{subject.team === 'a' ? (seat === 'b' ? foeName : youName) : (seat === 'b' ? youName : foeName)}</span>
               <p className="hp-read">{subject.hp} / {subject.maxHp}</p>
               <span className="iso-hp hud-hp"><span style={{ width: `${(subject.hp / subject.maxHp) * 100}%` }} /></span>
-              <div className="stat-blocks">
-                <span><b>{CLASSES[subject.classId].power}</b>Power</span>
-                <span><b>{CLASSES[subject.classId].armor}%</b>Armor</span>
-                <span><b>{CLASSES[subject.classId].block}%</b>Block</span>
-              </div>
-              <p className="fine">Move {CLASSES[subject.classId].move} · Range {CLASSES[subject.classId].minRange === CLASSES[subject.classId].range ? CLASSES[subject.classId].range : `${CLASSES[subject.classId].minRange}–${CLASSES[subject.classId].range}`} · Recovery {CLASSES[subject.classId].recovery}</p>
-              <p className="wait-line">{subject.id === active?.id ? 'Ready' : `Recovery ${CLASSES[subject.classId].recovery}`}</p>
+              <p className="stat-line">
+                HP {subject.hp}/{subject.maxHp} · Power {CLASSES[subject.classId].power} · Armor {CLASSES[subject.classId].armor}% · Block {CLASSES[subject.classId].block}% · Move {CLASSES[subject.classId].move} · Range {CLASSES[subject.classId].minRange === CLASSES[subject.classId].range ? CLASSES[subject.classId].range : `${CLASSES[subject.classId].minRange}–${CLASSES[subject.classId].range}`} · Recovery {CLASSES[subject.classId].recovery}
+              </p>
               <p>{CLASSES[subject.classId].blurb}</p>
             </div>
           </>
@@ -491,6 +511,17 @@ export function BattleScreen({
         {ours && state.phase !== 'face' && (
           <button type="button" data-testid="action-end" onClick={() => dispatch({ type: 'END_TURN' })}>End Turn</button>
         )}
+        <button
+          type="button"
+          data-testid="fit-board"
+          onClick={() => {
+            zoomRef.current = 1
+            setZoom(1)
+            setPan({ x: 0, y: 0 })
+          }}
+        >
+          Fit
+        </button>
         <button type="button" data-testid="mute" onClick={() => { const next = !muted; setMute(next); setMuted(next) }}>{muted ? 'Sound' : 'Mute'}</button>
         <button type="button" data-testid="open-guide" onClick={onGuide}>Guide</button>
         <button type="button" data-testid="leave-match" onClick={onLeave}>Leave</button>

@@ -216,6 +216,32 @@ export const ISO_W = 58
 export const ISO_H = 29
 export const ISO_PAD = 8
 
+export function contentFrame(): { width: number; height: number; cx: number; cy: number; shiftX: number; shiftY: number } {
+  let minL = Infinity
+  let minT = Infinity
+  let maxR = -Infinity
+  let maxB = -Infinity
+  for (let y = 0; y < GRID; y += 1) {
+    for (let x = 0; x < GRID; x += 1) {
+      if (!playable(x, y)) continue
+      const origin = isoOrigin(x, y)
+      minL = Math.min(minL, origin.left)
+      minT = Math.min(minT, origin.top)
+      maxR = Math.max(maxR, origin.left + ISO_W)
+      maxB = Math.max(maxB, origin.top + ISO_H)
+    }
+  }
+  const left = minL - 8
+  const top = minT - 54
+  const right = maxR + 8
+  const bottom = maxB + 8
+  const cx = (left + right) / 2
+  const cy = (top + bottom) / 2
+  const boardW = GRID * ISO_W
+  const boardH = ISO_PAD + GRID * ISO_H + 8
+  return { width: right - left, height: bottom - top, cx, cy, shiftX: boardW / 2 - cx, shiftY: boardH / 2 - cy }
+}
+
 export function isoOrigin(x: number, y: number): { left: number; top: number } {
   return {
     left: (x - y) * (ISO_W / 2) + (GRID - 1) * (ISO_W / 2),

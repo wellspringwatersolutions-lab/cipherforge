@@ -1,4 +1,5 @@
 import type { DragEvent } from 'react'
+import { CLASSES } from '../game/catalog'
 import { isoOrigin, playable, tileFromPoint } from '../game/geometry'
 import { spriteUrl, TREE_URL } from '../game/sprites'
 import type { Bubble, ClassId, Dir, Flash, FloatText, Intel, TeamId, Tree, Unit } from '../game/types'
@@ -200,6 +201,7 @@ export function Board({
               top: pos.top + TH / 2,
               zIndex: spot.x + spot.y + 20,
               color: metals[unit.team],
+              ['--accent' as string]: CLASSES[unit.classId].accent,
             }}
           >
             <span className="iso-shadow" />
@@ -209,7 +211,7 @@ export function Board({
             ) : (
               <img className="iso-sprite" src={spriteUrl(unit.classId, facing)} alt="" draggable={false} width={256} height={320} />
             )}
-            {!blip && (
+            {!blip && !dying && (
               <span className="iso-hp" aria-hidden="true">
                 <span style={{ width: `${ratio * 100}%`, background: bar }} />
               </span>

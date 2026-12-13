@@ -42,14 +42,35 @@ const measure = () => page.evaluate(() => {
   }
 })
 
+async function assertInside(label) {
+  await page.waitForTimeout(150)
+  const box = await page.evaluate(() => {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const nodes = [...document.querySelectorAll('.iso-sprite, .iso-unit .iso-hp')]
+    const bad = []
+    for (const node of nodes) {
+      const rect = node.getBoundingClientRect()
+      if (rect.width < 2) continue
+      if (rect.left < -1 || rect.top < -1 || rect.right > vw + 1 || rect.bottom > vh + 1) {
+        bad.push({ t: rect.top, l: rect.left, r: rect.right, b: rect.bottom, c: node.className })
+      }
+    }
+    const sprite = document.querySelector('.iso-sprite')?.getBoundingClientRect()
+    return { vw, vh, bad: bad.slice(0, 4), spriteH: sprite ? Math.round(sprite.height) : 0, count: nodes.length }
+  })
+  console.log(label, JSON.stringify({ spriteH: box.spriteH, count: box.count, bad: box.bad.length }))
+  if (box.bad.length) throw new Error(`${label} clipped ${JSON.stringify(box)}`)
+}
+
 const at720 = await measure()
 console.log('1280x720', JSON.stringify(at720))
+await assertInside('1280x720')
 await page.screenshot({ path: '/opt/cursor/artifacts/scale-start.png' })
-
+await page.setViewportSize({ width: 1366, height: 768 })
+await assertInside('1366x768')
 await page.setViewportSize({ width: 1920, height: 1080 })
-await page.waitForTimeout(200)
-const at1080 = await measure()
-console.log('1920x1080', JSON.stringify(at1080))
+await assertInside('1920x1080')
 await page.setViewportSize({ width: 1280, height: 720 })
 await page.waitForTimeout(200)
 
@@ -73,9 +94,18 @@ if (moveId.split('-')[1] !== ax && after === before) throw new Error('sprite did
 await page.screenshot({ path: '/opt/cursor/artifacts/scale-turned.png' })
 
 let preview = false
-for (let turn = 0; turn < 24 && !preview; turn += 1) {
+for (let turn = 0; turn < 40 && !preview; turn += 1) {
   const active = page.locator('.iso-unit.active')
   const team = await active.evaluate((node) => (node.className.includes('team-a') ? 'a' : 'b')).catch(() => 'b')
+  if (team === 'a' && (await page.locator('[data-move="1"]').count()) && !(await page.locator('[data-act="1"]').count())) {
+    const step = await page.locator('[data-move="1"]').evaluateAll((nodes) => {
+      const ids = nodes.map((node) => node.getAttribute('data-testid') ?? '')
+      return ids.sort((a, b) => Number(a.split('-')[2]) - Number(b.split('-')[2]))[0]
+    })
+    await clickTile(page.getByTestId(step))
+    await page.waitForTimeout(800)
+    continue
+  }
   if (team === 'a' && (await page.locator('[data-act="1"]').count())) {
     const act = page.locator('[data-act="1"]').first()
     const id = await act.getAttribute('data-testid')
@@ -98,7 +128,5 @@ for (let turn = 0; turn < 24 && !preview; turn += 1) {
   await page.waitForTimeout(280)
 }
 if (!preview) throw new Error('no attack preview')
-if (at720.spriteH < 130) throw new Error(`sprite too short ${at720.spriteH}`)
 if (at720.ratio < 1.85 || at720.ratio > 2.2) throw new Error(`sprite/tile ratio ${at720.ratio}`)
-if (at720.boardH < 720 || at1080.boardH < 1080) throw new Error(`board does not cover the viewport ${at720.boardH} ${at1080.boardH}`)
 await browser.close()
