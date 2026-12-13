@@ -20,7 +20,7 @@ export type ClassDef = {
   heal: number
   device: boolean
   jamOnHit: boolean
-  action: 'strike' | 'mortar' | 'heal' | 'seal' | 'deepen'
+  action: 'strike' | 'lance' | 'mortar' | 'heal' | 'seal' | 'deepen'
   role: string
   blurb: string
 }
@@ -154,9 +154,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     heal: 0,
     device: false,
     jamOnHit: true,
-    action: 'strike',
+    action: 'lance',
     role: 'Cipher lance',
-    blurb: 'Armor-piercing cipher bolt. A hit plants Jam: block falls to 0, and 2 corrosion ticks for two of the target’s cycles.',
+    blurb: 'Armor-piercing cipher bolt along a 3-tile line. A hit plants Jam: block falls to 0, and 2 corrosion ticks for two of the target’s cycles.',
   },
   colossus: {
     id: 'colossus',
@@ -243,8 +243,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     device: true,
     jamOnHit: false,
     action: 'deepen',
-    role: 'Optics shroud',
-    blurb: 'Immobile steam-cipher shroud. Hides identity, plate, and facing in a 3×3. Deepen expands it to 5×5 until the next cycle. Adjacent contact spots the tile.',
+    role: 'Block aura',
+    blurb: 'Immobile steam node. Adjacent allies gain +20 block. It never walks.',
   },
 }
 
@@ -286,12 +286,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Brass & Cipher',
     pitch: 'A vanguard, a rifle, and a back-rank shroud over the medic and both nodes.',
     units: [
-      { classId: 'marksman', x: 6, y: 6 },
-      { classId: 'enforcer', x: 7, y: 6 },
-      { classId: 'cryptomancer', x: 8, y: 7 },
-      { classId: 'medic', x: 7, y: 7 },
-      { classId: 'bastion', x: 8, y: 8 },
-      { classId: 'fog', x: 9, y: 8 },
+      { classId: 'marksman', x: 4, y: 8 },
+      { classId: 'enforcer', x: 6, y: 8 },
+      { classId: 'cryptomancer', x: 8, y: 8 },
+      { classId: 'medic', x: 3, y: 9 },
+      { classId: 'bastion', x: 5, y: 9 },
+      { classId: 'fog', x: 5, y: 10 },
     ],
   },
   blitz: {
@@ -299,12 +299,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Clockwork Blitz',
     pitch: 'Two phantoms, two rifles, a vanguard, and a coil. No shroud — they close fast.',
     units: [
-      { classId: 'infiltrator', x: 6, y: 6 },
-      { classId: 'infiltrator', x: 7, y: 6 },
-      { classId: 'marksman', x: 8, y: 6 },
-      { classId: 'marksman', x: 6, y: 7 },
-      { classId: 'enforcer', x: 9, y: 7 },
-      { classId: 'tesla', x: 8, y: 8 },
+      { classId: 'infiltrator', x: 2, y: 8 },
+      { classId: 'infiltrator', x: 4, y: 8 },
+      { classId: 'marksman', x: 6, y: 8 },
+      { classId: 'marksman', x: 8, y: 8 },
+      { classId: 'enforcer', x: 3, y: 9 },
+      { classId: 'tesla', x: 6, y: 10 },
     ],
   },
   signal: {
@@ -312,12 +312,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Signal & Coil',
     pitch: 'Twin cipher lances, a relay, and a fog pocket over the medic.',
     units: [
-      { classId: 'marksman', x: 6, y: 6 },
-      { classId: 'cryptomancer', x: 7, y: 6 },
-      { classId: 'medic', x: 8, y: 7 },
-      { classId: 'cryptomancer', x: 7, y: 7 },
-      { classId: 'tesla', x: 9, y: 7 },
-      { classId: 'fog', x: 8, y: 8 },
+      { classId: 'marksman', x: 3, y: 8 },
+      { classId: 'cryptomancer', x: 5, y: 8 },
+      { classId: 'cryptomancer', x: 7, y: 8 },
+      { classId: 'medic', x: 4, y: 9 },
+      { classId: 'tesla', x: 6, y: 9 },
+      { classId: 'fog', x: 5, y: 10 },
     ],
   },
   foundry: {
@@ -325,11 +325,11 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Iron Foundry',
     pitch: 'A colossus, twin enforcers, a mortar, and a cipher bastion. No fog — pure plate.',
     units: [
-      { classId: 'colossus', x: 7, y: 6 },
-      { classId: 'enforcer', x: 6, y: 6 },
-      { classId: 'enforcer', x: 8, y: 6 },
-      { classId: 'artillerist', x: 7, y: 7 },
-      { classId: 'bastion', x: 8, y: 8 },
+      { classId: 'enforcer', x: 3, y: 8 },
+      { classId: 'colossus', x: 5, y: 8 },
+      { classId: 'enforcer', x: 7, y: 8 },
+      { classId: 'artillerist', x: 4, y: 9 },
+      { classId: 'bastion', x: 6, y: 10 },
     ],
   },
 }

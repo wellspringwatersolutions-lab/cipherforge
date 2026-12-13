@@ -1,5 +1,5 @@
 import type { TeamId, Unit } from './types'
-import { chebyshev, disk } from './geometry'
+import { disk } from './geometry'
 import type { Tile } from './geometry'
 
 export function shroudRadius(unit: Unit): number {
@@ -12,14 +12,8 @@ export function shroudTilesFor(unit: Unit, radius = shroudRadius(unit)): Tile[] 
   return disk(unit, radius)
 }
 
-export function tileHiddenFrom(units: Unit[], viewer: TeamId, x: number, y: number): boolean {
-  const covered = units.some((unit) => {
-    const radius = shroudRadius(unit)
-    return unit.hp > 0 && unit.team !== viewer && radius > 0 && chebyshev(unit, { x, y }) <= radius
-  })
-  if (!covered) return false
-  const spotted = units.some((unit) => unit.hp > 0 && unit.team === viewer && chebyshev(unit, { x, y }) <= 1)
-  return !spotted
+export function tileHiddenFrom(_units: Unit[], _viewer: TeamId, _x: number, _y: number): boolean {
+  return false
 }
 
 export function intelOf(units: Unit[], viewer: TeamId, unit: Unit): 'self' | 'full' | 'blip' {

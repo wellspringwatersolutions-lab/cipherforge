@@ -16,6 +16,13 @@ export function inBounds(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < GRID && y < GRID
 }
 
+export function playable(x: number, y: number): boolean {
+  if (!inBounds(x, y)) return false
+  const high = GRID - 3
+  const corner = (x < 2 && y < 2) || (x > high && y < 2) || (x < 2 && y > high) || (x > high && y > high)
+  return !corner
+}
+
 export function keyOf(x: number, y: number): string {
   return `${x},${y}`
 }
@@ -61,6 +68,17 @@ export function dirToward(from: Tile, to: Tile): Dir {
   return dy >= 0 ? 'S' : 'N'
 }
 
+export function lineTiles(from: Tile, to: Tile): Tile[] {
+  const dx = Math.sign(to.x - from.x)
+  const dy = Math.sign(to.y - from.y)
+  const spots: Tile[] = [to]
+  const beyond = { x: to.x + dx, y: to.y + dy }
+  if (playable(beyond.x, beyond.y)) spots.push(beyond)
+  const before = { x: to.x - dx, y: to.y - dy }
+  if ((before.x !== from.x || before.y !== from.y) && playable(before.x, before.y)) spots.unshift(before)
+  return spots
+}
+
 export function crossTiles(x: number, y: number): Tile[] {
   return [
     { x, y },
@@ -98,7 +116,7 @@ export function pathTo(origin: Tile, goal: Tile, move: number, blocked: Set<stri
     for (const step of ORTHO) {
       const x = current.x + step.x
       const y = current.y + step.y
-      if (!inBounds(x, y)) continue
+      if (!playable(x, y)) continue
       const key = keyOf(x, y)
       if (parent.has(key) || blocked.has(key)) continue
       parent.set(key, keyOf(current.x, current.y))
@@ -133,7 +151,7 @@ export function reachable(origin: Tile, move: number, blocked: Set<string>): Til
     for (const step of ORTHO) {
       const x = current.x + step.x
       const y = current.y + step.y
-      if (!inBounds(x, y)) continue
+      if (!playable(x, y)) continue
       const key = keyOf(x, y)
       if (seen.has(key) || blocked.has(key)) continue
       seen.add(key)
@@ -143,10 +161,35 @@ export function reachable(origin: Tile, move: number, blocked: Set<string>): Til
   return out
 }
 
+export const ISO_W = 58
+export const ISO_H = 29
+export const ISO_PAD = 8
+
+export function isoOrigin(x: number, y: number): { left: number; top: number } {
+  return {
+    left: (x - y) * (ISO_W / 2) + (GRID - 1) * (ISO_W / 2),
+    top: (x + y) * (ISO_H / 2) + ISO_PAD,
+  }
+}
+
+export function tileFromPoint(px: number, py: number): Tile | null {
+  const hw = ISO_W / 2
+  const hh = ISO_H / 2
+  const u = px / hw - GRID
+  const v = (py - ISO_PAD - hh) / hh
+  const x = Math.round((u + v) / 2)
+  const y = Math.round((v - u) / 2)
+  if (!playable(x, y)) return null
+  const center = isoOrigin(x, y)
+  const cx = center.left + hw
+  const cy = center.top + hh
+  if (Math.abs(px - cx) / hw + Math.abs(py - cy) / hh > 1.08) return null
+  return { x, y }
+}
+
 export function deployZone(team: 'a' | 'b', x: number, y: number): boolean {
-  if (!inBounds(x, y)) return false
-  if (team === 'a') return x >= 6 && y >= 6 && x + y >= 12
-  return x <= 4 && y <= 4 && x + y <= 8
+  if (!playable(x, y)) return false
+  return team === 'a' ? y >= GRID - 3 : y <= 2
 }
 
 export function mirrorTile(x: number, y: number): Tile {

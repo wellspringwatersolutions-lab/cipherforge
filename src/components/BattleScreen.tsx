@@ -1,24 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch } from 'react'
-import { CLASSES, COLORS, compareTurn, recoveryCost } from '../game/catalog'
-import { previewAction, shroudHint } from '../game/combat'
+import { CLASSES, COLORS } from '../game/catalog'
+import { previewAction } from '../game/combat'
 import { intelOf, shroudRadius, tileHiddenFrom } from '../game/fog'
-import { coordLabel, disk, keyOf, pathTo, reachable } from '../game/geometry'
+import { disk, ISO_H, ISO_PAD, ISO_W, keyOf, pathTo, reachable } from '../game/geometry'
 import type { Tile } from '../game/geometry'
 import { logText, viewingTeam } from '../game/reducer'
-import type { Action, ClassId, Dir, GameState } from '../game/types'
+import { GRID } from '../game/types'
+import type { Action, ClassId, Dir, GameState, TeamId } from '../game/types'
 import { Board } from './Board'
 import type { DrawnUnit, TileMark } from './Board'
 import { UnitPortrait } from './icons'
-
-function tempoOf(speed: number) {
-  return {
-    wait: recoveryCost(speed, false, false),
-    move: recoveryCost(speed, true, false),
-    act: recoveryCost(speed, false, true),
-    both: recoveryCost(speed, true, true),
-  }
-}
 
 function gaitMs(id: ClassId): number {
   if (id === 'infiltrator') return 90
@@ -29,15 +21,6 @@ function gaitMs(id: ClassId): number {
   if (id === 'artillerist') return 260
   if (id === 'colossus') return 320
   return 180
-}
-
-function abilityName(id: ClassId): string {
-  if (id === 'medic') return 'Heal'
-  if (id === 'artillerist') return 'Mortar'
-  if (id === 'tesla') return 'Lightning'
-  if (id === 'bastion') return 'Shield'
-  if (id === 'fog') return 'Fog'
-  return 'Attack'
 }
 
 const ARROW_KEY: Record<string, Dir> = {
@@ -60,26 +43,43 @@ export function BattleScreen({
   dispatch,
   onGuide,
   onLeave,
+  seat,
+  youName = 'You',
+  foeName = 'Machine',
+  youRecord = { wins: 0, losses: 0 },
+  onChat,
+  chat = [],
+  onRecord,
 }: {
   state: GameState
   dispatch: Dispatch<Action>
   onGuide: () => void
   onLeave: () => void
+  seat?: TeamId
+  youName?: string
+  foeName?: string
+  youRecord?: { wins: number; losses: number }
+  onChat?: (text: string) => void
+  chat?: { name: string; text: string }[]
+  onRecord?: (user: { name: string; wins: number; losses: number; guest: boolean }) => void
 }) {
-  const viewer = viewingTeam(state)
+  const viewer = seat ?? viewingTeam(state)
   const reveal = state.phase === 'over'
   const active = state.units.find((unit) => unit.id === state.activeId && unit.hp > 0)
   const ours = Boolean(
-    active && active.team === viewer && state.aiQueue.length === 0 && state.phase !== 'handoff' && state.phase !== 'over',
+    active && active.team === (seat ?? viewer) && state.aiQueue.length === 0 && state.phase !== 'handoff' && state.phase !== 'over',
   )
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
   const [deepHover, setDeepHover] = useState(false)
-  const [orderOpen, setOrderOpen] = useState(false)
   const [facePreview, setFacePreview] = useState<Dir | null>(null)
   const [attackFx, setAttackFx] = useState<{ classId: ClassId; from: Tile; to: Tile } | null>(null)
   const [hitId, setHitId] = useState<string | null>(null)
+  const [locked, setLocked] = useState<Tile | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(60)
   const [walk, setWalk] = useState<{ id: string; path: Tile[]; step: number } | null>(null)
+  const [boardScale, setBoardScale] = useState(1)
+  const [chatDraft, setChatDraft] = useState('')
+  const scored = useRef(false)
   const logRef = useRef<HTMLDivElement>(null)
   const beatKey = state.aiQueue[0] ? JSON.stringify(state.aiQueue[0]) : ''
   const mobile = Boolean(active && CLASSES[active.classId].move > 0)
@@ -94,6 +94,11 @@ export function BattleScreen({
     const onKey = (event: KeyboardEvent) => {
       if (!ours || state.phase !== 'face' || walk) return
       const dir = ARROW_KEY[event.key]
+      if (event.key === ' ' && active) {
+        event.preventDefault()
+        dispatch({ type: 'FACE', dir: active.facing })
+        return
+      }
       if (!dir) return
       event.preventDefault()
       dispatch({ type: 'FACE', dir })
@@ -117,6 +122,7 @@ export function BattleScreen({
 
   useEffect(() => {
     setSecondsLeft(60)
+    setLocked(null)
   }, [state.activeId, state.cycle])
 
   useEffect(() => {
@@ -136,7 +142,35 @@ export function BattleScreen({
 
   useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight)
-  }, [state.log.length])
+  }, [state.log.length, chat.length])
+
+  useEffect(() => {
+    const fit = () => {
+      const width = GRID * ISO_W
+      const height = ISO_PAD + GRID * ISO_H + 8
+      setBoardScale(Math.min((window.innerWidth * 0.94) / width, (window.innerHeight * 0.92) / height))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+
+  useEffect(() => {
+    if (seat || scored.current || state.phase !== 'over' || !state.winner || state.winner === 'draw') return
+    const token = localStorage.getItem('cipherforge-token')
+    if (!token) return
+    scored.current = true
+    void fetch('/api/result', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ won: state.winner === 'a' }),
+    })
+      .then((response) => response.json())
+      .then((body: { user?: { name: string; wins: number; losses: number; guest: boolean } }) => {
+        if (body.user) onRecord?.(body.user)
+      })
+      .catch(() => undefined)
+  }, [seat, state.phase, state.winner, onRecord])
 
   const playing = ours && (state.phase === 'move' || state.phase === 'act') && !walk
 
@@ -157,7 +191,7 @@ export function BattleScreen({
         const preview = previewAction(state.units, active, active, { x, y })
         if (!preview) continue
         const key = keyOf(x, y)
-        if (preview.kind === 'strike') attack.add(key)
+        if (preview.kind === 'strike' || preview.kind === 'lance') attack.add(key)
         else ability.add(key)
       }
     }
@@ -209,23 +243,23 @@ export function BattleScreen({
       else shroud = 'own'
     }
     const key = keyOf(x, y)
+    const aim = locked && active ? previewAction(state.units, active, active, locked) : null
+    const blast = Boolean(aim?.tiles.some((tile) => tile.x === x && tile.y === y))
     return {
       move: moveKeys.has(key),
       act: attackKeys.has(key),
       heal: abilityKeys.has(key),
+      blast,
       aoe: aoeKeys.has(key),
       shroud,
     }
   }
 
-  const preview = playing && hover && active ? previewAction(state.units, active, active, hover) : null
+  const aimTile = locked ?? hover
+  const preview = playing && aimTile && active ? previewAction(state.units, active, active, aimTile) : null
   const hoverUnit = hover ? state.units.find((unit) => unit.hp > 0 && unit.x === hover.x && unit.y === hover.y) : undefined
   const subject = hoverUnit ?? active
-  const subjectIntel = subject ? (reveal ? 'full' : intelOf(state.units, viewer, subject)) : null
-  const activeIntel = active ? (reveal ? 'full' : intelOf(state.units, viewer, active)) : null
-  const activeTitle = !active ? 'Waiting' : activeIntel === 'blip' ? 'Hidden unit' : CLASSES[active.classId].name
-  const tempo = active ? tempoOf(CLASSES[active.classId].speed) : null
-  const ordered = state.units.filter((unit) => unit.hp > 0).sort(compareTurn)
+  const activeTitle = active ? CLASSES[active.classId].name : 'Waiting'
   const lines = state.log
     .map((line) => ({ id: line.id, text: logText(line, viewer) }))
     .filter((line): line is { id: number; text: string } => Boolean(line.text))
@@ -272,10 +306,11 @@ export function BattleScreen({
   return (
     <div className={`battle-screen fullscreen${attackFx?.classId === 'artillerist' || attackFx?.classId === 'colossus' ? ' shake' : ''}`} data-testid="battle">
       <div className="battle-stage">
+        <div className="board-fit" style={{ transform: `scale(${boardScale})` }}>
         <Board
           units={drawn}
           activeId={state.activeId}
-          metals={{ a: COLORS[state.colors.a].metal, b: COLORS[state.colors.b].metal }}
+          metals={{ a: '#3d5bff', b: '#e10600' }}
           marks={marks}
           floats={state.floats}
           flashes={state.flashes}
@@ -293,111 +328,108 @@ export function BattleScreen({
           onArrowHover={setFacePreview}
           onHover={setHover}
           onTile={(x, y) => {
+            if (walk) return
+            if (ours && state.phase === 'face' && active && active.x === x && active.y === y) {
+              dispatch({ type: 'FACE', dir: facePreview ?? active.facing })
+              return
+            }
             if (!playing) return
             const key = keyOf(x, y)
-            if (moveKeys.has(key)) beginWalk(x, y)
-            else if (attackKeys.has(key) || abilityKeys.has(key)) strike(x, y)
+            if (moveKeys.has(key)) {
+              setLocked(null)
+              beginWalk(x, y)
+              return
+            }
+            if (attackKeys.has(key) || abilityKeys.has(key)) {
+              if (locked && locked.x === x && locked.y === y) strike(x, y)
+              else setLocked({ x, y })
+              return
+            }
+            setLocked(null)
           }}
         />
+        </div>
       </div>
-      <header className="hud hud-left unit-info" data-testid="unit-info">
-        <p className="eyebrow">Turn {state.cycle}</p>
-        {subject && subjectIntel === 'blip' ? (
+      <div className={`player-badge badge-a${active?.team === 'a' ? ' live' : ''}`} data-testid="player-a">
+        <span className="avatar">{(seat === 'b' ? foeName : youName).slice(0, 1)}</span>
+        <div>
+          <strong>{seat === 'b' ? foeName : youName}</strong>
+          <small>{(seat === 'b' ? { wins: 0, losses: 0 } : youRecord).wins}W / {(seat === 'b' ? { wins: 0, losses: 0 } : youRecord).losses}L</small>
+        </div>
+        {active?.team === 'a' && <em data-testid="turn-timer">{secondsLeft}s</em>}
+      </div>
+      <div className={`player-badge badge-b${active?.team === 'b' ? ' live' : ''}`} data-testid="player-b">
+        <span className="avatar">{(seat === 'b' ? youName : foeName).slice(0, 1)}</span>
+        <div>
+          <strong>{seat === 'b' ? youName : foeName}</strong>
+          <small>{(seat === 'b' ? youRecord : { wins: 0, losses: 0 }).wins}W / {(seat === 'b' ? youRecord : { wins: 0, losses: 0 }).losses}L</small>
+        </div>
+        {active?.team === 'b' && <em data-testid="turn-timer">{secondsLeft}s</em>}
+      </div>
+      <aside className="unit-card" data-testid="unit-info">
+        {subject ? (
           <>
-            <strong>Hidden unit</strong>
-            <p>{shroudHint()}</p>
-          </>
-        ) : subject ? (
-          <>
-            <div className="hud-unit">
-              <UnitPortrait id={subject.classId} className="portrait tiny" />
-              <div>
-                <strong data-testid="active-name">{CLASSES[subject.classId].name}</strong>
-                <span className="iso-hp hud-hp">
-                  <span style={{ width: `${(subject.hp / subject.maxHp) * 100}%` }} />
-                </span>
-                <small>
-                  {subject.hp}/{subject.maxHp} HP
-                </small>
+            <UnitPortrait id={subject.classId} className="portrait" />
+            <div>
+              <strong data-testid="active-name">{CLASSES[subject.classId].name}</strong>
+              <p className="fine">{CLASSES[subject.classId].role}</p>
+              <span className="owner">{subject.team === 'a' ? (seat === 'b' ? foeName : youName) : (seat === 'b' ? youName : foeName)}</span>
+              <p className="hp-read">{subject.hp} / {subject.maxHp}</p>
+              <span className="iso-hp hud-hp"><span style={{ width: `${(subject.hp / subject.maxHp) * 100}%` }} /></span>
+              <div className="stat-blocks">
+                <span><b>{CLASSES[subject.classId].power}</b>Power</span>
+                <span><b>{CLASSES[subject.classId].armor}</b>Armor</span>
+                <span><b>{CLASSES[subject.classId].block}%</b>Block</span>
               </div>
+              <p className="wait-line">{subject.id === active?.id ? 'Ready' : `Wait ${Math.max(1, subject.readyAt - state.cycle)} turn!`}</p>
             </div>
-            <p className="fine">
-              Power {CLASSES[subject.classId].power} · Armor {CLASSES[subject.classId].armor} · Block {CLASSES[subject.classId].block}% · Move {CLASSES[subject.classId].move} · Range {CLASSES[subject.classId].range}
-            </p>
-            <p>{CLASSES[subject.classId].blurb}</p>
           </>
         ) : (
           <strong data-testid="active-name">{activeTitle}</strong>
         )}
-        {preview && preview.lines.map((line) => <p key={line}>{line}</p>)}
-        {state.aiQueue.length > 0 && <p className="thinking" data-testid="ai-thinking">Opponent is moving</p>}
-      </header>
-      <div className="hud hud-right">
-        <div className="turn-timer" data-testid="turn-timer">
-          {active && activeIntel !== 'blip' && <UnitPortrait id={active.classId} className="portrait tiny" />}
-          <span>{secondsLeft}s</span>
-        </div>
-        <button type="button" data-testid="open-guide" onClick={onGuide}>? Guide</button>
-        <button type="button" onClick={onLeave}>Leave</button>
-        <button type="button" onClick={() => setOrderOpen((open) => !open)}>Turn Order</button>
-        {orderOpen && (
-          <ol className="order-pop">
-            {ordered.map((unit) => {
-              const hidden = !reveal && intelOf(state.units, viewer, unit) === 'blip'
-              return (
-                <li key={unit.id} className={unit.id === state.activeId ? 'now' : ''}>
-                  <b>{hidden ? '???' : CLASSES[unit.classId].name}</b>
-                  <span>{hidden ? 'hidden' : coordLabel(unit.x, unit.y)}</span>
-                </li>
-              )
-            })}
-          </ol>
-        )}
-      </div>
-      <div className="float-tip" data-testid="preview">
-        <p className="quiet">{playing ? 'Blue walks. Red attacks. Gold is an ability.' : 'Click an arrow on the ground around the unit.'}</p>
-      </div>
-      {ours && state.phase !== 'face' && (
-        <div className="dock">
-          {tempo && (
-            <p className="tempo" data-testid="tempo">
-              Wait +{tempo.wait} · Move +{tempo.move} · Action +{tempo.act} · Both +{tempo.both}
-            </p>
-          )}
-          <div className="row-buttons">
-            {mobile && state.phase === 'move' && (
-              <button type="button" className="primary" data-testid="action-move">Move</button>
-            )}
-            {active && CLASSES[active.classId].action === 'deepen' ? (
-              <button
-                type="button"
-                className="primary"
-                data-testid="action-attack"
-                onMouseEnter={() => setDeepHover(true)}
-                onMouseLeave={() => setDeepHover(false)}
-                onClick={() => {
-                  setAttackFx({ classId: 'fog', from: { x: active.x, y: active.y }, to: { x: active.x, y: active.y } })
-                  window.setTimeout(() => setAttackFx(null), 720)
-                  dispatch({ type: 'DEEPEN' })
-                }}
-              >
-                Fog
-              </button>
-            ) : (
-              <button type="button" className="primary" data-testid="action-attack">
-                {active ? abilityName(active.classId) : 'Attack'}
-              </button>
-            )}
-            <button type="button" data-testid="action-end" onClick={() => dispatch({ type: 'END_TURN' })}>
-              End Turn
-            </button>
+        {preview && (
+          <div data-testid="preview">
+            {preview.lines.map((line) => <p key={line}>{line}</p>)}
           </div>
-        </div>
-      )}
-      <div className="log-dock" data-testid="combat-log" ref={logRef}>
-        {lines.slice(-4).map((line) => (
+        )}
+        {state.aiQueue.length > 0 && <p className="thinking" data-testid="ai-thinking">Opponent is moving</p>}
+      </aside>
+      <div className="chatbox" data-testid="combat-log" ref={logRef}>
+        {(chat.length > 0 ? chat.map((line, index) => ({ id: index, text: `${line.name}: ${line.text}` })) : lines.slice(-4)).map((line) => (
           <p key={line.id}>{line.text}</p>
         ))}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!chatDraft.trim()) return
+            onChat?.(chatDraft.trim())
+            setChatDraft('')
+          }}
+        >
+          <input data-testid="battle-chat" value={chatDraft} placeholder="Chat" onChange={(event) => setChatDraft(event.target.value)} />
+        </form>
+      </div>
+      <div className="corner-controls">
+        {active && CLASSES[active.classId].action === 'deepen' && ours && (
+          <button
+            type="button"
+            data-testid="action-fog"
+            onMouseEnter={() => setDeepHover(true)}
+            onMouseLeave={() => setDeepHover(false)}
+            onClick={() => {
+              setAttackFx({ classId: 'fog', from: { x: active.x, y: active.y }, to: { x: active.x, y: active.y } })
+              window.setTimeout(() => setAttackFx(null), 720)
+              dispatch({ type: 'DEEPEN' })
+            }}
+          >
+            Vent
+          </button>
+        )}
+        {ours && state.phase !== 'face' && (
+          <button type="button" data-testid="action-end" onClick={() => dispatch({ type: 'END_TURN' })}>End Turn</button>
+        )}
+        <button type="button" data-testid="open-guide" onClick={onGuide}>Guide</button>
+        <button type="button" data-testid="leave-match" onClick={onLeave}>Leave</button>
       </div>
       {state.phase === 'handoff' && (
         <div className="modal-back">

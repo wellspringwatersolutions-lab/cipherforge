@@ -1,4 +1,4 @@
-import { FILES, rankOf } from '../game/geometry'
+import { isoOrigin, playable, tileFromPoint } from '../game/geometry'
 function spriteSrc(id: ClassId): string {
   return `/sprites/${id}.png`
 }
@@ -10,6 +10,7 @@ export type TileMark = {
   move?: boolean
   act?: boolean
   heal?: boolean
+  blast?: boolean
   aoe?: boolean
   shroud?: 'own' | 'enemy' | 'both' | 'spotted'
   zone?: 'a' | 'b'
@@ -45,19 +46,24 @@ type BoardProps = {
   onArrowHover?: (dir: Dir | null) => void
 }
 
-const TW = 64
-const TH = 32
-const PAD_TOP = 92
+const TW = 58
+const TH = 29
+const PAD_TOP = 8
 
 function showFx(scope: 'all' | TeamId, viewer: TeamId, reveal: boolean): boolean {
   return reveal || scope === 'all' || scope === viewer
 }
 
 function origin(x: number, y: number): { left: number; top: number } {
-  return {
-    left: (x - y) * (TW / 2) + (GRID - 1) * (TW / 2),
-    top: (x + y) * (TH / 2) + PAD_TOP,
-  }
+  return isoOrigin(x, y)
+}
+
+function pointerTile(event: { currentTarget: EventTarget & Element; clientX: number; clientY: number }) {
+  const node = event.currentTarget as HTMLElement
+  const rect = node.getBoundingClientRect()
+  const scaleX = rect.width / node.offsetWidth
+  const scaleY = rect.height / node.offsetHeight
+  return tileFromPoint((event.clientX - rect.left) / scaleX, (event.clientY - rect.top) / scaleY)
 }
 
 function faceFlip(dir: Dir): boolean {
@@ -96,7 +102,7 @@ export function Board({
 }: BoardProps) {
   const tiles = []
   for (let y = 0; y < GRID; y += 1) {
-    for (let x = 0; x < GRID; x += 1) tiles.push({ x, y })
+    for (let x = 0; x < GRID; x += 1) if (playable(x, y)) tiles.push({ x, y })
   }
   tiles.sort((a, b) => a.x + a.y - (b.x + b.y) || a.y - b.y)
   const drawn = [...units].filter((entry) => entry.unit.hp > 0).sort((a, b) => a.unit.x + a.unit.y - (b.unit.x + b.unit.y))
@@ -105,8 +111,27 @@ export function Board({
     <div
       className="iso-board"
       data-testid="board"
-      style={{ width: GRID * TW, height: PAD_TOP + GRID * TH + 16 }}
+      style={{ width: GRID * TW, height: PAD_TOP + GRID * TH + 8 }}
       onMouseLeave={() => onHover(null)}
+      onPointerMove={(event) => {
+        const tile = pointerTile(event)
+        onHover(tile)
+      }}
+      onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest('.iso-arrow')) return
+        const tile = pointerTile(event)
+        if (tile) onTile(tile.x, tile.y)
+      }}
+      onDragOver={(event: DragEvent<HTMLDivElement>) => {
+        if (onDropClass) event.preventDefault()
+      }}
+      onDrop={(event: DragEvent<HTMLDivElement>) => {
+        if (!onDropClass) return
+        event.preventDefault()
+        const classId = event.dataTransfer.getData('text/class')
+        const tile = pointerTile(event)
+        if (classId && tile) onDropClass(classId as ClassId, tile.x, tile.y)
+      }}
     >
       {tiles.map(({ x, y }) => {
         const mark = marks(x, y)
@@ -119,6 +144,7 @@ export function Board({
           mark.move ? 'mark-move' : '',
           mark.act ? 'mark-act' : '',
           mark.heal ? 'mark-heal' : '',
+          mark.blast ? 'mark-blast' : '',
           mark.aoe ? 'mark-aoe' : '',
           mark.shroud === 'own' ? 'shroud-own' : '',
           mark.shroud === 'enemy' ? 'shroud-enemy' : '',
@@ -136,27 +162,10 @@ export function Board({
             data-testid={`tile-${x}-${y}`}
             data-move={mark.move ? '1' : undefined}
             data-act={mark.act ? '1' : undefined}
+            data-blast={mark.blast ? '1' : undefined}
             data-shroud={mark.shroud}
             style={{ left: pos.left, top: pos.top, zIndex: x + y }}
-            onClick={() => onTile(x, y)}
-            onMouseEnter={() => onHover({ x, y })}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') onTile(x, y)
-            }}
-            onDragOver={(event: DragEvent<HTMLDivElement>) => {
-              if (!onDropClass) return
-              event.preventDefault()
-            }}
-            onDrop={(event: DragEvent<HTMLDivElement>) => {
-              if (!onDropClass) return
-              event.preventDefault()
-              const classId = event.dataTransfer.getData('text/class')
-              if (classId) onDropClass(classId as ClassId, x, y)
-            }}
-            aria-label={`${FILES[x]}${rankOf(y)}`}
           >
-            {x === 0 && <span className="iso-rank">{rankOf(y)}</span>}
-            {y === GRID - 1 && <span className="iso-file">{FILES[x]}</span>}
             {occupant && occupant.intel !== 'blip' && (
               <i className={`iso-chev ${occupant.unit.id === activeId && facePreview ? facePreview : occupant.unit.facing}`} />
             )}
@@ -185,7 +194,7 @@ export function Board({
         return (
           <div
             key={unit.id}
-            className={`iso-unit${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}${hitId === unit.id ? ' recoiling' : ''}${attackClass && attackFrom && unit.id === activeId && (unit.classId === 'enforcer' || unit.classId === 'infiltrator' || unit.classId === 'colossus') ? ' lunging' : ''}`}
+            className={`iso-unit team-${unit.team}${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${marks(spot.x, spot.y).blast ? ' targeted' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}${hitId === unit.id ? ' recoiling' : ''}${attackClass && attackFrom && unit.id === activeId && (unit.classId === 'enforcer' || unit.classId === 'infiltrator' || unit.classId === 'colossus') ? ' lunging' : ''}`}
             data-unit="1"
             data-testid={`unit-${unit.id}`}
             data-intel={blip ? 'blip' : 'known'}
@@ -199,11 +208,6 @@ export function Board({
               top: pos.top + TH / 2,
               zIndex: spot.x + spot.y + 20,
               color: metals[unit.team],
-            }}
-            onMouseEnter={() => onHover({ x: unit.x, y: unit.y })}
-            onClick={(event) => {
-              event.stopPropagation()
-              onTile(unit.x, unit.y)
             }}
           >
             <span className="iso-shadow" />
@@ -228,6 +232,7 @@ export function Board({
         const owner = drawn.find((entry) => entry.unit.id === activeId)
         if (!owner) return null
         const spot = visual?.[owner.unit.id] ?? { x: owner.unit.x, y: owner.unit.y }
+        if (!playable(spot.x + arrow.dx, spot.y + arrow.dy)) return null
         const pos = origin(spot.x + arrow.dx, spot.y + arrow.dy)
         return (
           <button

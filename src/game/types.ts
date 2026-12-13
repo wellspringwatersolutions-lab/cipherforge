@@ -5,7 +5,7 @@ export const MAX_UNITS = 6
 export type Dir = 'N' | 'E' | 'S' | 'W'
 export type TeamId = 'a' | 'b'
 export type Angle = 'front' | 'side' | 'back'
-export type Mode = 'ai' | 'hotseat'
+export type Mode = 'ai' | 'hotseat' | 'online'
 export type Difficulty = 'casual' | 'tactical'
 export type Phase = 'move' | 'act' | 'face' | 'handoff' | 'over'
 export type Screen = 'title' | 'setup' | 'battle'
@@ -26,7 +26,7 @@ export type ClassId =
 
 export type PresetId = 'brass' | 'blitz' | 'signal' | 'foundry'
 
-export type ActionKind = 'strike' | 'mortar' | 'heal' | 'seal' | 'deepen'
+export type ActionKind = 'strike' | 'lance' | 'mortar' | 'heal' | 'seal' | 'deepen'
 
 export type Placement = {
   classId: ClassId

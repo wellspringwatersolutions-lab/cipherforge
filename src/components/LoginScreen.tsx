@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 export type SessionUser = { name: string; wins: number; losses: number; guest: boolean }
 
-export function LoginScreen({ onAuth }: { onAuth: (token: string, user: SessionUser) => void }) {
+export function LoginScreen({ onAuth }: { onAuth: (token: string, user: SessionUser, layout?: unknown) => void }) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -15,12 +15,12 @@ export function LoginScreen({ onAuth }: { onAuth: (token: string, user: SessionU
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: name, password }),
     })
-    const body = (await response.json()) as { error?: string; token?: string; user?: SessionUser }
+    const body = (await response.json()) as { error?: string; token?: string; user?: SessionUser; layout?: unknown }
     if (!response.ok || !body.token || !body.user) {
       setError(body.error ?? 'Could not sign in')
       return
     }
-    onAuth(body.token, body.user)
+    onAuth(body.token, body.user, body.layout)
   }
 
   async function guest() {
@@ -44,12 +44,18 @@ export function LoginScreen({ onAuth }: { onAuth: (token: string, user: SessionU
         <p className="eyebrow">Cipherforge</p>
         <h1>Sign in</h1>
         <p className="lede">Make an account, or jump in as a guest. Your squad layouts stay with your login.</p>
-        <div className="login-form">
+        <form
+          className="login-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+        >
           <input data-testid="login-name" placeholder="Username" value={name} onChange={(event) => setName(event.target.value)} />
           <input data-testid="login-password" placeholder="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
           {error && <p className="note warn">{error}</p>}
           <div className="title-actions">
-            <button type="button" className="primary" data-testid="login-submit" onClick={() => void submit()}>
+            <button type="submit" className="primary" data-testid="login-submit">
               {mode === 'login' ? 'Sign In' : 'Register'}
             </button>
             <button type="button" data-testid="login-toggle" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
@@ -57,7 +63,7 @@ export function LoginScreen({ onAuth }: { onAuth: (token: string, user: SessionU
             </button>
             <button type="button" data-testid="play-guest" onClick={() => void guest()}>Play as Guest</button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   )

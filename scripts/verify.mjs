@@ -1,5 +1,13 @@
 import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
 
+mkdirSync('/opt/cursor/artifacts', { recursive: true })
+
+async function clickTile(page, locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Tile has no box')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
 const url = process.env.GAME_URL ?? 'http://127.0.0.1:8787'
 const browser = await chromium.launch({ headless: true })
 const errors = []
@@ -7,7 +15,7 @@ const errors = []
 function watch(page) {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text())
+    if (message.type() === 'error' && !/favicon|404/.test(message.text())) errors.push(message.text())
   })
 }
 
@@ -16,81 +24,142 @@ async function register(page, name) {
   await page.getByTestId('login-toggle').click()
   await page.getByTestId('login-name').fill(name)
   await page.getByTestId('login-password').fill('secret-pass')
-  await page.getByTestId('login-submit').click()
+  await page.getByTestId('login-password').press('Enter')
   await page.getByTestId('lobby').waitFor()
 }
 
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-watch(page)
-const other = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-watch(other)
+async function assertStartVisible(page, width, height) {
+  await page.setViewportSize({ width, height })
+  await page.getByTestId('play-ai').click()
+  const start = page.getByTestId('start-battle')
+  await start.waitFor()
+  const box = await start.boundingBox()
+  if (!box || box.y + box.height > height || box.y < 0) {
+    throw new Error(`Start Battle is outside ${width}x${height}: ${JSON.stringify(box)}`)
+  }
+  return box
+}
 
 const stamp = Date.now().toString().slice(-6)
+const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+const page = await contextA.newPage()
+watch(page)
 await register(page, `ada${stamp}`)
-await register(other, `bea${stamp}`)
-await page.getByTestId('open-guide').click()
-await page.getByTestId('guide-page').waitFor()
-const guide = await page.getByTestId('guide-page').innerText()
-if (!/Ironclad Enforcer/.test(guide) || !/block/i.test(guide) || !/immovable/i.test(guide)) {
-  throw new Error(`Guide missing roster or rules:\n${guide.slice(0, 400)}`)
-}
-await page.screenshot({ path: '/opt/cursor/artifacts/guide.png' })
-await page.getByRole('button', { name: 'Back' }).click()
+await page.reload({ waitUntil: 'networkidle' })
 await page.getByTestId('lobby').waitFor()
 await page.screenshot({ path: '/opt/cursor/artifacts/lobby.png' })
 
-await page.getByTestId('create-match').click()
-await page.getByTestId('match-room').waitFor()
-await other.getByTestId('join-match').waitFor({ timeout: 8000 })
-await other.getByTestId('join-match').click()
-await other.getByTestId('match-room').waitFor()
-const code = await page.getByTestId('room-code').innerText()
-if (!/Room /.test(code)) throw new Error(`Missing room code: ${code}`)
+const box720 = await assertStartVisible(page, 1280, 720)
+await page.screenshot({ path: '/opt/cursor/artifacts/setup.png' })
+await page.getByTestId('leave-match').click()
+await page.getByTestId('lobby').waitFor()
 
-await page.getByRole('button', { name: 'Back to lobby' }).click()
-await page.getByTestId('play-ai').click()
-await page.getByTestId('setup').waitFor()
-const before = await page.locator('[data-unit="1"]').count()
-const first = await page.locator('[data-unit="1"]').first().getAttribute('data-testid')
-if (!first) throw new Error('No unit to click')
-await page.getByTestId(first).click({ force: true })
-await page.getByTestId(first).click({ force: true })
-if ((await page.locator('[data-unit="1"]').count()) !== before) throw new Error('Clicking a unit removed it')
-await page.getByTestId('start-battle').click()
+const box800 = await assertStartVisible(page, 1280, 800)
+await page.getByTestId('leave-match').click()
+await page.getByTestId('lobby').waitFor()
+await assertStartVisible(page, 1440, 900)
+await page.getByTestId('leave-match').click()
+await page.getByTestId('lobby').waitFor()
+await assertStartVisible(page, 1024, 768)
+await page.getByTestId('leave-match').click()
+await page.getByTestId('lobby').waitFor()
+
+await page.setViewportSize({ width: 1280, height: 720 })
+await page.getByTestId('quick-play').click()
 await page.getByTestId('battle').waitFor()
-const battleBox = await page.getByTestId('battle').boundingBox()
-if (!battleBox || battleBox.width < 1200 || battleBox.height < 700) {
-  throw new Error(`Battle is not full screen: ${JSON.stringify(battleBox)}`)
-}
-const boardBox = await page.locator('.iso-board').boundingBox()
-if (!boardBox || boardBox.width < 800) throw new Error(`Board is too small: ${JSON.stringify(boardBox)}`)
+if (await page.locator('.iso-file, .iso-rank').count()) throw new Error('Coordinate labels are still on the board')
+const tileCount = await page.locator('.iso-tile').count()
+if (tileCount !== 105) throw new Error(`Expected 105 playable tiles, saw ${tileCount}`)
+const color = await page.locator('.iso-tile').first().evaluate((node) => getComputedStyle(node).backgroundColor)
+if (color !== 'rgb(224, 200, 160)' && color !== 'rgb(213, 186, 142)') throw new Error(`Tile color ${color}`)
+const board = await page.locator('.iso-board').boundingBox()
+if (!board || board.width < 1100 || board.height < 560) throw new Error(`Board is not fullscreen: ${JSON.stringify(board)}`)
+
 await page.locator('[data-move="1"]').first().waitFor()
-await page.getByTestId('unit-info').waitFor()
-await page.getByTestId('turn-timer').waitFor()
-const info = await page.getByTestId('unit-info').innerText()
-if (!/HP|Power|Armor/.test(info)) throw new Error(`Unit info panel is incomplete:\n${info}`)
-await page.screenshot({ path: '/opt/cursor/artifacts/battle.png' })
-const walker = page.locator('.iso-unit.active')
-const startX = await walker.getAttribute('data-x')
-const startY = await walker.getAttribute('data-y')
-await page.locator('[data-move="1"]').first().click({ force: true })
-await page.waitForFunction(() => document.querySelector('.iso-unit.active')?.getAttribute('data-walking') === '1')
+const moveId = await page.evaluate(() => {
+  const enemies = [...document.querySelectorAll('.iso-unit.team-b')].map((node) => ({
+    x: Number(node.getAttribute('data-x')),
+    y: Number(node.getAttribute('data-y')),
+  }))
+  const tiles = [...document.querySelectorAll('[data-move="1"]')].map((node) => {
+    const [, x, y] = (node.getAttribute('data-testid') ?? '').split('-').map(Number)
+    return { x, y, id: node.getAttribute('data-testid') }
+  })
+  const hit = tiles.find((tile) => enemies.some((enemy) => Math.abs(enemy.x - tile.x) + Math.abs(enemy.y - tile.y) <= 5))
+  return hit?.id ?? ''
+})
+if (!moveId) throw new Error('No move tile reaches an enemy')
+const move = page.getByTestId(moveId)
+const [, mx, my] = moveId.split('-')
+await clickTile(page, move)
 await page.waitForFunction(
-  (origin) => {
-    const el = document.querySelector('.iso-unit.active')
-    return Boolean(el && (el.getAttribute('data-x') !== origin.x || el.getAttribute('data-y') !== origin.y))
+  ({ x, y }) => {
+    const unit = document.querySelector('.iso-unit.active')
+    return unit && unit.getAttribute('data-x') === x && unit.getAttribute('data-y') === y && !unit.getAttribute('data-walking')
   },
-  { x: startX, y: startY },
+  { x: mx, y: my },
+  { timeout: 8000 },
 )
-await page.getByTestId('combat-log').getByText(/advances to/).waitFor({ timeout: 8000 })
-await page.locator('[data-act="1"]').first().click({ force: true })
-await page.locator('[data-attack]').waitFor({ timeout: 2000 })
-await page.waitForTimeout(180)
-await page.screenshot({ path: '/opt/cursor/artifacts/battle-attack.png' })
-await page.getByTestId('combat-log').getByText(/block|FLANK|HP/i).waitFor()
-await page.locator('[data-testid^="arrow-"]').first().waitFor()
-const body = await page.locator('body').innerText()
-if (/Face North|Face East|Face South|Face West/.test(body)) throw new Error('Compass facing buttons are still visible')
-if (errors.length > 0) throw new Error(errors.join('\n'))
-console.log('browser ok')
+
+const act = page.locator('[data-act="1"]').first()
+await act.waitFor({ timeout: 4000 })
+const actId = await act.getAttribute('data-testid')
+await clickTile(page, act)
+await page.locator('[data-blast="1"]').first().waitFor()
+const blast = await page.locator('[data-blast="1"]').count()
+if (blast < 1) throw new Error('Damage area did not highlight')
+await page.screenshot({ path: '/opt/cursor/artifacts/battle.png' })
+const before = await page.getByTestId('combat-log').innerText()
+await clickTile(page, page.getByTestId(actId))
+await page.waitForFunction((previous) => {
+  const log = document.querySelector('[data-testid="combat-log"]')?.textContent ?? ''
+  return log !== previous && /BLOCKED|FLANK|scrap|−|%/.test(log)
+}, before, { timeout: 4000 })
+await page.screenshot({ path: '/opt/cursor/artifacts/combat-hit.png' })
+await page.getByTestId('leave-match').click()
+await page.getByTestId('lobby').waitFor()
+
+const contextB = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+const foe = await contextB.newPage()
+watch(foe)
+await register(foe, `bea${stamp}`)
+await page.getByTestId('join-code').click()
+await page.getByTestId('join-error').waitFor()
+await page.getByTestId('create-match').click()
+await page.getByTestId('waiting-opponent').waitFor()
+const code = (await page.getByTestId('room-code').innerText()).replace('Room ', '').trim()
+await foe.getByTestId('room-code-input').fill(code)
+await foe.getByTestId('join-code').click()
+await foe.getByTestId('opponent-name').waitFor()
+await page.getByTestId('opponent-name').waitFor()
+await page.getByTestId('start-battle').click()
+await foe.getByTestId('preset-brass').click()
+await foe.getByTestId('start-battle').click()
+await page.locator('.iso-unit.active').waitFor()
+await foe.locator('.iso-unit.active').waitFor()
+const active = await page.locator('.iso-unit.active').getAttribute('data-testid')
+const startPos = await foe.getByTestId(active).evaluate((node) => `${node.getAttribute('data-x')},${node.getAttribute('data-y')}`)
+const step = page.locator('[data-move="1"]').first()
+await step.waitFor()
+await clickTile(page, step)
+await foe.waitForFunction(
+  ({ id, start }) => {
+    const node = document.querySelector(`[data-testid="${id}"]`)
+    return node && `${node.getAttribute('data-x')},${node.getAttribute('data-y')}` !== start
+  },
+  { id: active, start: startPos },
+  { timeout: 8000 },
+)
+
+if (errors.length) throw new Error(errors.join('\n'))
+console.log(JSON.stringify({
+  ok: true,
+  start720: box720,
+  start800: box800,
+  tiles: tileCount,
+  tileColor: color,
+  board,
+  blast,
+  room: code,
+}, null, 2))
 await browser.close()

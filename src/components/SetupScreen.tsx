@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Dispatch } from 'react'
 import { CLASSES, COLORS, COLOR_ORDER, draftCost, draftError, IMMOVABLE_PIECES, MOVING_UNITS, PRESET_ORDER, PRESETS } from '../game/catalog'
 import { coordLabel, deployZone, keyOf } from '../game/geometry'
@@ -30,7 +30,7 @@ function asUnit(placement: Placement, team: TeamId, index: number): Unit {
     y: placement.y,
     hp: stats.hp,
     maxHp: stats.hp,
-    facing: team === 'a' ? 'W' : 'E',
+    facing: team === 'a' ? 'N' : 'S',
     readyAt: stats.speed,
     jam: 0,
     sealedBy: null,
@@ -38,7 +38,19 @@ function asUnit(placement: Placement, team: TeamId, index: number): Unit {
   }
 }
 
-export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; dispatch: Dispatch<Action>; onGuide: () => void }) {
+export function SetupScreen({
+  state,
+  dispatch,
+  onGuide,
+  onLeave,
+  onReady,
+}: {
+  state: GameState
+  dispatch: Dispatch<Action>
+  onGuide: () => void
+  onLeave?: () => void
+  onReady?: (placements: Placement[]) => void
+}) {
   const team: TeamId = state.setupStep === 'b' ? 'b' : 'a'
   const draft = state.drafts[team]
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null)
@@ -116,6 +128,19 @@ export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; di
   const heldId = held
     ? painted.find((entry) => entry.unit.x === held.x && entry.unit.y === held.y && entry.unit.team === team)?.unit.id ?? null
     : null
+  const [savedLayout, setSavedLayout] = useState<Placement[]>(readSavedLayout())
+  useEffect(() => {
+    const token = localStorage.getItem('cipherforge-token')
+    if (!token) return
+    void fetch('/api/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then((response) => response.json())
+      .then((body: { layout?: Placement[] }) => {
+        if (!Array.isArray(body.layout) || body.layout.length === 0) return
+        localStorage.setItem('cipherforge-layout', JSON.stringify(body.layout))
+        setSavedLayout(body.layout)
+      })
+      .catch(() => undefined)
+  }, [])
   function saveLayout() {
     localStorage.setItem('cipherforge-layout', JSON.stringify(draft))
     const token = localStorage.getItem('cipherforge-token')
@@ -134,8 +159,17 @@ export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; di
           <strong>Squad Setup</strong>
         </div>
         <div className="top-actions">
-          <button type="button" data-testid="open-guide" onClick={onGuide}>? Guide</button>
-          <button type="button" onClick={() => dispatch({ type: 'TITLE' })}>Leave Match</button>
+          <button
+            type="button"
+            className="primary"
+            data-testid="start-battle"
+            disabled={Boolean(problem)}
+            onClick={() => (onReady ? onReady(draft) : dispatch({ type: 'LOCK_SQUAD' }))}
+          >
+            {onReady || (state.mode === 'hotseat' && state.setupStep === 'a') ? 'Ready' : 'Start Battle'}
+          </button>
+          <button type="button" data-testid="open-guide" onClick={onGuide}>Guide</button>
+          <button type="button" data-testid="leave-match" onClick={() => (onLeave ? onLeave() : dispatch({ type: 'TITLE' }))}>Leave Match</button>
         </div>
       </header>
       <div className="setup-grid">
@@ -231,8 +265,8 @@ export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; di
             }}
           />
           <p className="legend">
-            Steam is a Fog Bastion shroud. The other side will see contacts there, not class, plate, or facing, until someone stands adjacent.
-            {state.selectedClass ? ` Placing ${CLASSES[state.selectedClass].name}.` : ' Select a protocol, then an empty rank. Clicking a unit keeps it.'}
+            Fog Bastion adds +20 block to adjacent allies. Click a unit to pick it up, then click an empty tile in your rows. Remove is the only way to delete one.
+            {state.selectedClass ? ` Placing ${CLASSES[state.selectedClass].name}.` : ' Choose a unit, then click an empty tile in your three rows.'}
           </p>
         </div>
         <aside className="draft-panel plate">
@@ -304,8 +338,7 @@ export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; di
             <button
               type="button"
               onClick={() => {
-                const saved = readSavedLayout()
-                if (saved.length > 0) dispatch({ type: 'LOAD_LAYOUT', placements: saved })
+                if (savedLayout.length > 0) dispatch({ type: 'LOAD_LAYOUT', placements: savedLayout })
               }}
             >
               My Layout
@@ -314,11 +347,10 @@ export function SetupScreen({ state, dispatch, onGuide }: { state: GameState; di
             <button
               type="button"
               className="primary"
-              data-testid="start-battle"
               disabled={Boolean(problem)}
-              onClick={() => dispatch({ type: 'LOCK_SQUAD' })}
+              onClick={() => (onReady ? onReady(draft) : dispatch({ type: 'LOCK_SQUAD' }))}
             >
-              {state.mode === 'hotseat' && state.setupStep === 'a' ? 'Ready' : 'Start Battle'}
+              {onReady || (state.mode === 'hotseat' && state.setupStep === 'a') ? 'Ready' : 'Start Battle'}
             </button>
           </div>
           <ul className="squad-list">

@@ -1,15 +1,18 @@
 import { CLASSES } from './catalog'
-import { approachAngle, chebyshev, crossTiles, manhattan } from './geometry'
+import { approachAngle, chebyshev, crossTiles, lineTiles, manhattan } from './geometry'
 import type { Tile } from './geometry'
 import { canSeeStats, withPosition } from './fog'
 import type { ActionPreview, Angle, HitPreview, TeamId, Unit } from './types'
 
-export function blockChance(target: Unit, angle: Angle): number {
+export function blockChance(target: Unit, angle: Angle, units: Unit[] = []): number {
   if (angle === 'back' || target.jam > 0) return 0
-  const front = CLASSES[target.classId].block
+  const fog = units.some(
+    (unit) => unit.hp > 0 && unit.id !== target.id && unit.team === target.team && unit.classId === 'fog' && chebyshev(unit, target) <= 1,
+  )
+  const front = CLASSES[target.classId].block + (fog ? 20 : 0)
   if (front <= 0) return 0
-  if (angle === 'front') return front
-  return front / 2
+  const chance = angle === 'front' ? front : front / 2
+  return Math.min(80, chance)
 }
 
 export function bastionReduction(target: Unit, units: Unit[]): number {
@@ -45,7 +48,7 @@ export function equation(
 export function hitPreview(attacker: Unit, from: Tile, target: Unit, units: Unit[]): HitPreview {
   const stats = CLASSES[attacker.classId]
   const angle = approachAngle(from.x, from.y, target.x, target.y, target.facing)
-  const block = blockChance(target, angle)
+  const block = blockChance(target, angle, units)
   const reduct = bastionReduction(target, units)
   const flank = angle === 'back' ? stats.backBonus : 0
   const armor = stats.pierce ? 0 : CLASSES[target.classId].armor
@@ -87,6 +90,32 @@ function strikePreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): A
     ].filter((line) => line.length > 0),
     hits: [hit],
     tiles: [tile],
+  }
+}
+
+function lancePreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
+  const stats = CLASSES[attacker.classId]
+  const distance = manhattan(from, tile)
+  if (distance < stats.minRange || distance > stats.range) return null
+  const center = occupant(units, tile)
+  if (!center || center.team === attacker.team || !canSeeStats(units, attacker.team, center)) return null
+  const tiles = lineTiles(from, tile)
+  const hits: HitPreview[] = []
+  for (const spot of tiles) {
+    const unit = occupant(units, spot)
+    if (!unit || unit.id === attacker.id) continue
+    hits.push(hitPreview(attacker, from, unit, units))
+  }
+  return {
+    kind: 'lance',
+    title: 'Cipher line',
+    lines: hits.map((hit) => {
+      const unit = units.find((entry) => entry.id === hit.targetId)
+      const name = unit ? CLASSES[unit.classId].short : 'UNIT'
+      return `${name} · ${hit.angle.toUpperCase()} · block ${hit.block}% · ${hit.equation}`
+    }),
+    hits,
+    tiles,
   }
 }
 
@@ -161,6 +190,7 @@ export function previewAction(units: Unit[], attacker: Unit, from: Tile, tile: T
   if (!actor) return null
   const stats = CLASSES[actor.classId]
   if (stats.action === 'strike') return strikePreview(placed, actor, from, tile)
+  if (stats.action === 'lance') return lancePreview(placed, actor, from, tile)
   if (stats.action === 'mortar') return mortarPreview(placed, actor, from, tile)
   if (stats.action === 'heal') return healPreview(placed, actor, from, tile)
   if (stats.action === 'seal') return sealPreview(placed, actor, from, tile)

@@ -41,7 +41,7 @@ export function initialState(): GameState {
 }
 
 export function controller(state: Pick<GameState, 'mode'>, team: TeamId): 'human' | 'ai' {
-  if (state.mode === 'hotseat') return 'human'
+  if (state.mode === 'hotseat' || state.mode === 'online') return 'human'
   return team === 'a' ? 'human' : 'ai'
 }
 
@@ -216,7 +216,7 @@ export function createBattle(base: GameState, south: Placement[], north: Placeme
         y: placement.y,
         hp: stats.hp,
         maxHp: stats.hp,
-        facing: team === 'a' ? 'W' : 'E',
+        facing: team === 'a' ? 'N' : 'S',
         readyAt: stats.speed,
         jam: 0,
         sealedBy: null,

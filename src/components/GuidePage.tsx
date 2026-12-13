@@ -24,7 +24,7 @@ export function GuidePage({ onBack }: { onBack: () => void }) {
         </section>
         <section>
           <h2>Fog</h2>
-          <p>A Fog Bastion hides nearby enemies. You see a question mark, not their name, armor, health, or facing, until one of your units stands next to that tile. Hidden units cannot be targeted.</p>
+          <p>A Fog Bastion is a visible node. Every allied unit on an adjacent tile gains +20 block. It never hides units, and it never walks.</p>
         </section>
         <section>
           <h2>Moving units</h2>

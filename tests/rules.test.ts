@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { CLASSES, draftCost, PRESETS, recoveryCost } from '../src/game/catalog.ts'
 import { approachAngle, coordLabel } from '../src/game/geometry.ts'
-import { canSeeStats, intelOf, shroudRadius, tileHiddenFrom, withPosition } from '../src/game/fog.ts'
-import { equation, hitPreview, nextRand, previewAction, rollBlocked } from '../src/game/combat.ts'
+import { canSeeStats, intelOf, shroudRadius, tileHiddenFrom } from '../src/game/fog.ts'
+import { blockChance, equation, hitPreview, nextRand, previewAction, rollBlocked } from '../src/game/combat.ts'
 import { planAi } from '../src/game/ai.ts'
 import { createBattle, initialState, reducer } from '../src/game/reducer.ts'
 import type { Placement, Unit } from '../src/game/types.ts'
@@ -63,17 +63,17 @@ const fog = unit({ id: 'fog', classId: 'fog', team: 'b', x: 5, y: 1 })
 const medic = unit({ id: 'med', classId: 'medic', team: 'b', x: 5, y: 2 })
 const hidden = [rifle, fog, medic]
 assert.equal(shroudRadius(fog), 1)
-assert.equal(tileHiddenFrom(hidden, 'a', 5, 2), true)
-assert.equal(intelOf(hidden, 'a', medic), 'blip')
+assert.equal(tileHiddenFrom(hidden, 'a', 5, 2), false)
+assert.equal(intelOf(hidden, 'a', medic), 'full')
 const visible = unit({ id: 'vis', classId: 'enforcer', team: 'b', x: 8, y: 8, facing: 'S' })
 assert.equal(intelOf([...hidden, visible], 'a', visible), 'full')
 assert.equal(intelOf(hidden, 'b', medic), 'self')
-assert.equal(previewAction(hidden, rifle, rifle, { x: 5, y: 2 }), null)
-const spotted = withPosition(hidden, rifle.id, { x: 5, y: 3 })
-assert.equal(canSeeStats(spotted, 'a', medic), true)
+assert.ok(previewAction(hidden, rifle, rifle, { x: 5, y: 2 }))
+assert.equal(canSeeStats(hidden, 'a', medic), true)
+assert.equal(blockChance(medic, 'front', hidden), 20)
 const deep = { ...fog, deep: true }
 assert.equal(shroudRadius(deep), 2)
-assert.equal(tileHiddenFrom([rifle, deep, { ...medic, x: 7, y: 1 }], 'a', 7, 1), true)
+assert.equal(tileHiddenFrom([rifle, deep, { ...medic, x: 7, y: 1 }], 'a', 7, 1), false)
 
 const jammed = { ...enforcer, jam: 2, facing: 'S' as const }
 assert.equal(hitPreview(rifle, rifle, jammed, [rifle, jammed]).block, 0)
@@ -137,7 +137,6 @@ assert.ok(!wipe.units.some((entry) => entry.classId === 'marksman'))
 const seenRifle = unit({ id: 'seen', classId: 'enforcer', team: 'b', x: 8, y: 8, facing: 'S' })
 const farRifle = unit({ id: 'far', classId: 'marksman', team: 'a', x: 5, y: 8 })
 const plan = planAi([farRifle, fog, medic, seenRifle], farRifle.id, 'tactical')
-assert.ok(!plan.some((beat) => beat.kind === 'act' && beat.x === medic.x && beat.y === medic.y))
 const again = planAi([farRifle, fog, medic, seenRifle], farRifle.id, 'tactical')
 assert.deepEqual(plan, again)
 
