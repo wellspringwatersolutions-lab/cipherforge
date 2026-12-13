@@ -79,6 +79,10 @@ export function BattleScreen({
   const [secondsLeft, setSecondsLeft] = useState(60)
   const [walk, setWalk] = useState<{ id: string; path: Tile[]; step: number } | null>(null)
   const [boardScale, setBoardScale] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [cardOpen, setCardOpen] = useState(true)
+  const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null)
+  const dragging = useRef(false)
   const [chatDraft, setChatDraft] = useState('')
   const [muted, setMute] = useState(false)
   const [dying, setDying] = useState<Unit[]>([])
@@ -174,7 +178,8 @@ export function BattleScreen({
     const fit = () => {
       const width = GRID * ISO_W
       const height = ISO_PAD + GRID * ISO_H + 8
-      setBoardScale(Math.min((window.innerWidth * 0.98) / width, (window.innerHeight * 0.96) / height))
+      const cover = Math.max(window.innerWidth / width, window.innerHeight / height)
+      setBoardScale(Math.max(cover, 130 / 58))
     }
     fit()
     window.addEventListener('resize', fit)
@@ -273,7 +278,7 @@ export function BattleScreen({
     const blast = Boolean(aim?.tiles.some((tile) => tile.x === x && tile.y === y))
     return {
       move: moveKeys.has(key),
-      act: attackKeys.has(key),
+      act: attackKeys.has(key) && !blast,
       heal: abilityKeys.has(key),
       blast,
       aoe: aoeKeys.has(key),
@@ -334,8 +339,32 @@ export function BattleScreen({
 
   return (
     <div className={`battle-screen fullscreen${attackFx && ['artillerist', 'colossus', 'mason', 'thornsmith', 'enforcer'].includes(attackFx.classId) ? ' shake' : ''}`} data-testid="battle">
-      <div className="battle-stage">
-        <div className="board-fit" style={{ transform: `scale(${boardScale})` }}>
+      {attackFx && ['artillerist', 'colossus', 'mason', 'thornsmith', 'enforcer'].includes(attackFx.classId) && (
+        <div className="screen-flash" key={`${attackFx.classId}-${attackFx.to.x}-${attackFx.to.y}`} />
+      )}
+      <div
+        className="battle-stage"
+        onPointerDown={(event) => {
+          drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y, moved: false }
+        }}
+        onPointerMove={(event) => {
+          if (!drag.current) return
+          const dx = event.clientX - drag.current.x
+          const dy = event.clientY - drag.current.y
+          if (Math.hypot(dx, dy) > 6) {
+            drag.current.moved = true
+            dragging.current = true
+            setPan({ x: drag.current.px + dx, y: drag.current.py + dy })
+          }
+        }}
+        onPointerUp={() => {
+          drag.current = null
+          window.setTimeout(() => {
+            dragging.current = false
+          }, 0)
+        }}
+      >
+        <div className="board-fit" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${boardScale})` }}>
         <Board
           units={[...drawn, ...dying.map((unit) => ({ unit, intel: 'full' as const, veiled: false, dying: true }))]}
           activeId={state.activeId}
@@ -355,6 +384,7 @@ export function BattleScreen({
           bubbles={state.bubbles}
           ghosts={locked && preview ? preview.hits.map((hit) => ({ x: hit.x, y: hit.y, text: `-${hit.amount}` })) : []}
           onHover={setHover}
+          allowPick={() => !dragging.current}
           onTile={(x, y) => {
             if (walk) return
             if (ours && state.phase === 'face' && active) {
@@ -411,8 +441,9 @@ export function BattleScreen({
           </li>
         ))}
       </ol>
-      <aside className="unit-card" data-testid="unit-info">
-        {subject ? (
+      <aside className={`unit-card${cardOpen ? '' : ' collapsed'}`} data-testid="unit-info">
+        <button type="button" className="card-toggle" onClick={() => setCardOpen((open) => !open)}>{cardOpen ? 'Hide' : 'Unit'}</button>
+        {cardOpen && subject ? (
           <>
             <UnitPortrait id={subject.classId} className="portrait" />
             <div>

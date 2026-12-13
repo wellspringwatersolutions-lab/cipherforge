@@ -189,12 +189,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Brass & Cipher',
     pitch: 'A vanguard, a rifle, a cipher line, and a back-rank shroud over the medic.',
     units: [
-      { classId: 'marksman', x: 4, y: 8 },
-      { classId: 'enforcer', x: 6, y: 8 },
-      { classId: 'cryptomancer', x: 8, y: 8 },
-      { classId: 'medic', x: 3, y: 9 },
-      { classId: 'bastion', x: 5, y: 9 },
-      { classId: 'fog', x: 7, y: 10 },
+      { classId: 'marksman', x: 0, y: 8 },
+      { classId: 'enforcer', x: 3, y: 8 },
+      { classId: 'cryptomancer', x: 6, y: 8 },
+      { classId: 'medic', x: 9, y: 8 },
+      { classId: 'bastion', x: 2, y: 10 },
+      { classId: 'fog', x: 5, y: 10 },
     ],
   },
   blitz: {
@@ -202,12 +202,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Clockwork Blitz',
     pitch: 'Two phantoms, two rifles, a vanguard, and a relay.',
     units: [
-      { classId: 'infiltrator', x: 2, y: 8 },
-      { classId: 'infiltrator', x: 4, y: 8 },
+      { classId: 'infiltrator', x: 0, y: 8 },
+      { classId: 'infiltrator', x: 3, y: 8 },
       { classId: 'marksman', x: 6, y: 8 },
-      { classId: 'marksman', x: 8, y: 8 },
-      { classId: 'enforcer', x: 3, y: 9 },
-      { classId: 'relay', x: 6, y: 10 },
+      { classId: 'marksman', x: 9, y: 8 },
+      { classId: 'enforcer', x: 2, y: 10 },
+      { classId: 'relay', x: 5, y: 10 },
     ],
   },
   signal: {
@@ -215,11 +215,11 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Signal & Coil',
     pitch: 'A shade, twin cipher lances, a relay, and a fog pocket over the medic.',
     units: [
-      { classId: 'shade', x: 3, y: 8 },
-      { classId: 'cryptomancer', x: 5, y: 8 },
-      { classId: 'cryptomancer', x: 7, y: 8 },
-      { classId: 'medic', x: 4, y: 9 },
-      { classId: 'relay', x: 6, y: 9 },
+      { classId: 'shade', x: 0, y: 8 },
+      { classId: 'cryptomancer', x: 3, y: 8 },
+      { classId: 'cryptomancer', x: 6, y: 8 },
+      { classId: 'medic', x: 9, y: 8 },
+      { classId: 'relay', x: 2, y: 10 },
       { classId: 'fog', x: 5, y: 10 },
     ],
   },
@@ -228,11 +228,11 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Iron Foundry',
     pitch: 'A mason, a colossus, a vanguard, a mortar, and a cipher bastion.',
     units: [
-      { classId: 'mason', x: 3, y: 8 },
-      { classId: 'colossus', x: 5, y: 8 },
-      { classId: 'enforcer', x: 7, y: 8 },
-      { classId: 'artillerist', x: 4, y: 9 },
-      { classId: 'bastion', x: 6, y: 10 },
+      { classId: 'mason', x: 0, y: 8 },
+      { classId: 'colossus', x: 4, y: 8 },
+      { classId: 'enforcer', x: 8, y: 8 },
+      { classId: 'artillerist', x: 3, y: 10 },
+      { classId: 'bastion', x: 7, y: 10 },
     ],
   },
 }
@@ -299,6 +299,10 @@ function assertCatalog(): void {
     for (const unit of preset.units) {
       if (!deployZone('a', unit.x, unit.y)) throw new Error(`${preset.id} unit out of the home rows`)
     }
+    const columns = preset.units.map((unit) => unit.x + unit.y)
+    if (new Set(columns).size !== columns.length) throw new Error(`${preset.id} stacks a column`)
+    const files = preset.units.map((unit) => unit.x)
+    if (new Set(files).size !== files.length) throw new Error(`${preset.id} stacks a file`)
   }
   for (const stats of Object.values(CLASSES)) {
     if (/golem/i.test(stats.name) || /golem/i.test(stats.id)) throw new Error(`golem name: ${stats.id}`)

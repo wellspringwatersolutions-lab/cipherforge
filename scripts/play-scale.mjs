@@ -98,7 +98,7 @@ for (let turn = 0; turn < 24 && !preview; turn += 1) {
   await page.waitForTimeout(280)
 }
 if (!preview) throw new Error('no attack preview')
+if (at720.spriteH < 130) throw new Error(`sprite too short ${at720.spriteH}`)
 if (at720.ratio < 1.85 || at720.ratio > 2.2) throw new Error(`sprite/tile ratio ${at720.ratio}`)
-if (at720.fill < 0.85) throw new Error(`board fill ${at720.fill}`)
-if (at1080.fill < 0.85) throw new Error(`1080 fill ${at1080.fill}`)
+if (at720.boardH < 720 || at1080.boardH < 1080) throw new Error(`board does not cover the viewport ${at720.boardH} ${at1080.boardH}`)
 await browser.close()

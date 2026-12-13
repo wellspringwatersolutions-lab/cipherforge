@@ -43,6 +43,7 @@ type BoardProps = {
   trees?: Tree[]
   bubbles?: Bubble[]
   ghosts?: { x: number; y: number; text: string }[]
+  allowPick?: () => boolean
 }
 
 const TW = 58
@@ -87,6 +88,7 @@ export function Board({
   trees = [],
   bubbles = [],
   ghosts = [],
+  allowPick,
 }: BoardProps) {
   const tiles = []
   for (let y = 0; y < GRID; y += 1) {
@@ -105,8 +107,9 @@ export function Board({
         const tile = pointerTile(event)
         onHover(tile)
       }}
-      onPointerDown={(event) => {
-        if ((event.target as HTMLElement).closest('.iso-arrow')) return
+      onPointerUp={(event) => {
+        if (allowPick && !allowPick()) return
+        if ((event.target as HTMLElement).closest('.iso-arrow, button')) return
         const tile = pointerTile(event)
         if (tile) onTile(tile.x, tile.y)
       }}
@@ -236,6 +239,16 @@ export function Board({
         const pos = origin(ghost.x, ghost.y)
         return <span key={`ghost-${index}`} className="floater damage preview-num" style={{ left: pos.left + TW / 2, top: pos.top }}>{ghost.text}</span>
       })}
+      {attackClass && attackTo && (
+        <span
+          className={`impact impact-${attackClass}`}
+          data-testid="impact"
+          style={{
+            left: origin(attackTo.x, attackTo.y).left + TW / 2,
+            top: origin(attackTo.x, attackTo.y).top + TH / 2,
+          }}
+        />
+      )}
       {attackClass && attackFrom && attackTo && (
         <span
           className={`projectile proj-${attackClass}`}
