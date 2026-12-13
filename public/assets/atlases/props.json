@@ -1,0 +1,39 @@
+{
+ "frames": {
+  "clocktree": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  }
+ },
+ "meta": {
+  "app": "cipherforge-art-pack",
+  "version": "1.0",
+  "image": "props.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 256,
+   "h": 512
+  },
+  "scale": "1"
+ }
+}

@@ -1,0 +1,314 @@
+{
+  "game": "Cipherforge",
+  "version": "1.0",
+  "spriteSize": {
+    "w": 256,
+    "h": 320
+  },
+  "anchor": {
+    "x": 0.5,
+    "y": 0.9375,
+    "note": "feet bottom-center at y=300 of 320"
+  },
+  "facings": {
+    "se": "faces toward camera, screen-right (front-right 3/4)",
+    "sw": "faces toward camera, screen-left (front-left 3/4)",
+    "ne": "faces away from camera, screen-right (back-right 3/4)",
+    "nw": "faces away from camera, screen-left (back-left 3/4)"
+  },
+  "characters": [
+    {
+      "slug": "enforcer",
+      "name": "Ironclad Enforcer",
+      "type": "moving",
+      "accent": "#FF8A00",
+      "files": {
+        "ne": "characters/enforcer/enforcer-ne.png",
+        "nw": "characters/enforcer/enforcer-nw.png",
+        "se": "characters/enforcer/enforcer-se.png",
+        "sw": "characters/enforcer/enforcer-sw.png",
+        "front": "characters/enforcer/enforcer-front.png",
+        "back": "characters/enforcer/enforcer-back.png",
+        "turnaround": "characters/enforcer/enforcer-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/enforcer.png",
+        "data": "atlases/enforcer.json"
+      }
+    },
+    {
+      "slug": "marksman",
+      "name": "Rail-Rifle Marksman",
+      "type": "moving",
+      "accent": "#19E3FF",
+      "files": {
+        "ne": "characters/marksman/marksman-ne.png",
+        "nw": "characters/marksman/marksman-nw.png",
+        "se": "characters/marksman/marksman-se.png",
+        "sw": "characters/marksman/marksman-sw.png",
+        "front": "characters/marksman/marksman-front.png",
+        "back": "characters/marksman/marksman-back.png",
+        "turnaround": "characters/marksman/marksman-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/marksman.png",
+        "data": "atlases/marksman.json"
+      }
+    },
+    {
+      "slug": "artillerist",
+      "name": "Steam-Mortar Artillerist",
+      "type": "moving",
+      "accent": "#E5322D",
+      "files": {
+        "ne": "characters/artillerist/artillerist-ne.png",
+        "nw": "characters/artillerist/artillerist-nw.png",
+        "se": "characters/artillerist/artillerist-se.png",
+        "sw": "characters/artillerist/artillerist-sw.png",
+        "front": "characters/artillerist/artillerist-front.png",
+        "back": "characters/artillerist/artillerist-back.png",
+        "turnaround": "characters/artillerist/artillerist-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/artillerist.png",
+        "data": "atlases/artillerist.json"
+      }
+    },
+    {
+      "slug": "medic",
+      "name": "Aether Medic",
+      "type": "moving",
+      "accent": "#9BFF3B",
+      "files": {
+        "ne": "characters/medic/medic-ne.png",
+        "nw": "characters/medic/medic-nw.png",
+        "se": "characters/medic/medic-se.png",
+        "sw": "characters/medic/medic-sw.png",
+        "front": "characters/medic/medic-front.png",
+        "back": "characters/medic/medic-back.png",
+        "turnaround": "characters/medic/medic-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/medic.png",
+        "data": "atlases/medic.json"
+      }
+    },
+    {
+      "slug": "infiltrator",
+      "name": "Phantom Infiltrator",
+      "type": "moving",
+      "accent": "#FF2BD6",
+      "files": {
+        "ne": "characters/infiltrator/infiltrator-ne.png",
+        "nw": "characters/infiltrator/infiltrator-nw.png",
+        "se": "characters/infiltrator/infiltrator-se.png",
+        "sw": "characters/infiltrator/infiltrator-sw.png",
+        "front": "characters/infiltrator/infiltrator-front.png",
+        "back": "characters/infiltrator/infiltrator-back.png",
+        "turnaround": "characters/infiltrator/infiltrator-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/infiltrator.png",
+        "data": "atlases/infiltrator.json"
+      }
+    },
+    {
+      "slug": "cryptomancer",
+      "name": "Cryptomancer",
+      "type": "moving",
+      "accent": "#FFD60A",
+      "files": {
+        "ne": "characters/cryptomancer/cryptomancer-ne.png",
+        "nw": "characters/cryptomancer/cryptomancer-nw.png",
+        "se": "characters/cryptomancer/cryptomancer-se.png",
+        "sw": "characters/cryptomancer/cryptomancer-sw.png",
+        "front": "characters/cryptomancer/cryptomancer-front.png",
+        "back": "characters/cryptomancer/cryptomancer-back.png",
+        "turnaround": "characters/cryptomancer/cryptomancer-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/cryptomancer.png",
+        "data": "atlases/cryptomancer.json"
+      }
+    },
+    {
+      "slug": "colossus",
+      "name": "Automaton Colossus",
+      "type": "moving",
+      "accent": "#14B8A6",
+      "files": {
+        "ne": "characters/colossus/colossus-ne.png",
+        "nw": "characters/colossus/colossus-nw.png",
+        "se": "characters/colossus/colossus-se.png",
+        "sw": "characters/colossus/colossus-sw.png",
+        "front": "characters/colossus/colossus-front.png",
+        "back": "characters/colossus/colossus-back.png",
+        "turnaround": "characters/colossus/colossus-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/colossus.png",
+        "data": "atlases/colossus.json"
+      }
+    },
+    {
+      "slug": "relay",
+      "name": "Tesla Relay",
+      "type": "stationary",
+      "accent": "#7C5CFF",
+      "files": {
+        "ne": "characters/relay/relay-ne.png",
+        "nw": "characters/relay/relay-nw.png",
+        "se": "characters/relay/relay-se.png",
+        "sw": "characters/relay/relay-sw.png",
+        "front": "characters/relay/relay-front.png",
+        "turnaround": "characters/relay/relay-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/relay.png",
+        "data": "atlases/relay.json"
+      }
+    },
+    {
+      "slug": "bastion",
+      "name": "Cipher Bastion",
+      "type": "stationary",
+      "accent": "#2F6BFF",
+      "files": {
+        "ne": "characters/bastion/bastion-ne.png",
+        "nw": "characters/bastion/bastion-nw.png",
+        "se": "characters/bastion/bastion-se.png",
+        "sw": "characters/bastion/bastion-sw.png",
+        "front": "characters/bastion/bastion-front.png",
+        "turnaround": "characters/bastion/bastion-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/bastion.png",
+        "data": "atlases/bastion.json"
+      }
+    },
+    {
+      "slug": "fog",
+      "name": "Fog Bastion",
+      "type": "stationary",
+      "accent": "#E8EAF0",
+      "files": {
+        "ne": "characters/fog/fog-ne.png",
+        "nw": "characters/fog/fog-nw.png",
+        "se": "characters/fog/fog-se.png",
+        "sw": "characters/fog/fog-sw.png",
+        "front": "characters/fog/fog-front.png",
+        "turnaround": "characters/fog/fog-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/fog.png",
+        "data": "atlases/fog.json"
+      }
+    },
+    {
+      "slug": "mason",
+      "name": "Ironstone Mason",
+      "type": "moving",
+      "accent": "#5B6470",
+      "files": {
+        "ne": "characters/mason/mason-ne.png",
+        "nw": "characters/mason/mason-nw.png",
+        "se": "characters/mason/mason-se.png",
+        "sw": "characters/mason/mason-sw.png",
+        "front": "characters/mason/mason-front.png",
+        "back": "characters/mason/mason-back.png",
+        "turnaround": "characters/mason/mason-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/mason.png",
+        "data": "atlases/mason.json"
+      }
+    },
+    {
+      "slug": "thornsmith",
+      "name": "Thornsmith",
+      "type": "moving",
+      "accent": "#6B8E23",
+      "files": {
+        "ne": "characters/thornsmith/thornsmith-ne.png",
+        "nw": "characters/thornsmith/thornsmith-nw.png",
+        "se": "characters/thornsmith/thornsmith-se.png",
+        "sw": "characters/thornsmith/thornsmith-sw.png",
+        "front": "characters/thornsmith/thornsmith-front.png",
+        "back": "characters/thornsmith/thornsmith-back.png",
+        "turnaround": "characters/thornsmith/thornsmith-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/thornsmith.png",
+        "data": "atlases/thornsmith.json"
+      }
+    },
+    {
+      "slug": "projector",
+      "name": "Bulwark Projector",
+      "type": "moving",
+      "accent": "#FF7A9C",
+      "files": {
+        "ne": "characters/projector/projector-ne.png",
+        "nw": "characters/projector/projector-nw.png",
+        "se": "characters/projector/projector-se.png",
+        "sw": "characters/projector/projector-sw.png",
+        "front": "characters/projector/projector-front.png",
+        "back": "characters/projector/projector-back.png",
+        "turnaround": "characters/projector/projector-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/projector.png",
+        "data": "atlases/projector.json"
+      }
+    },
+    {
+      "slug": "shade",
+      "name": "Glycerine Shade",
+      "type": "moving",
+      "accent": "#BFE8FF",
+      "files": {
+        "ne": "characters/shade/shade-ne.png",
+        "nw": "characters/shade/shade-nw.png",
+        "se": "characters/shade/shade-se.png",
+        "sw": "characters/shade/shade-sw.png",
+        "front": "characters/shade/shade-front.png",
+        "back": "characters/shade/shade-back.png",
+        "turnaround": "characters/shade/shade-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/shade.png",
+        "data": "atlases/shade.json"
+      }
+    },
+    {
+      "slug": "censer",
+      "name": "Venom Censer",
+      "type": "moving",
+      "accent": "#7CFF00",
+      "files": {
+        "ne": "characters/censer/censer-ne.png",
+        "nw": "characters/censer/censer-nw.png",
+        "se": "characters/censer/censer-se.png",
+        "sw": "characters/censer/censer-sw.png",
+        "front": "characters/censer/censer-front.png",
+        "back": "characters/censer/censer-back.png",
+        "turnaround": "characters/censer/censer-turnaround.png"
+      },
+      "atlas": {
+        "image": "atlases/censer.png",
+        "data": "atlases/censer.json"
+      }
+    }
+  ],
+  "props": [
+    {
+      "slug": "clocktree",
+      "name": "Clocktree",
+      "file": "props/clocktree.png",
+      "atlas": {
+        "image": "atlases/props.png",
+        "data": "atlases/props.json"
+      }
+    }
+  ]
+}
