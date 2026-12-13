@@ -216,7 +216,7 @@ export function createBattle(base: GameState, south: Placement[], north: Placeme
         y: placement.y,
         hp: stats.hp,
         maxHp: stats.hp,
-        facing: team === 'a' ? 'N' : 'S',
+        facing: team === 'a' ? 'W' : 'E',
         readyAt: stats.speed,
         jam: 0,
         sealedBy: null,
@@ -407,7 +407,7 @@ function applyHits(state: GameState, attacker: Unit, preview: NonNullable<Return
       next = withLog(next, {
         publicText: `${unitLabel(target)} — ${hit.angle.toUpperCase()}, block ${hit.block}% — BLOCKED.`,
       })
-      next = addFloat(next, { x: target.x, y: target.y, text: 'BLOCKED', kind: 'blocked', scope: 'all' })
+      next = addFloat(next, { x: target.x, y: target.y, text: 'BLOCKED!', kind: 'blocked', scope: 'all' })
       next = addFlash(next, { x: target.x, y: target.y, kind: 'block', scope: 'all' })
       continue
     }
@@ -427,7 +427,7 @@ function applyHits(state: GameState, attacker: Unit, preview: NonNullable<Return
     next = addFloat(next, {
       x: target.x,
       y: target.y,
-      text: hit.angle === 'back' ? `${hit.amount} FLANK!` : String(hit.amount),
+      text: hit.angle === 'back' ? `-${hit.amount} FLANK!` : `-${hit.amount} (${100 - hit.block}%)`,
       kind: 'damage',
       scope: 'all',
     })
@@ -459,7 +459,7 @@ function applyHeal(state: GameState, medic: Unit, preview: NonNullable<ReturnTyp
   next = addFloat(next, {
     x: target.x,
     y: target.y,
-    text: amount > 0 ? `+${amount}` : 'PURGE',
+    text: amount > 0 ? `+${amount} HP` : 'PURGE',
     kind: 'heal',
     scope: 'all',
   })

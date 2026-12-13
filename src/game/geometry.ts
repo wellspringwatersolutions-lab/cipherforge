@@ -145,7 +145,8 @@ export function reachable(origin: Tile, move: number, blocked: Set<string>): Til
 
 export function deployZone(team: 'a' | 'b', x: number, y: number): boolean {
   if (!inBounds(x, y)) return false
-  return team === 'a' ? y >= 8 : y <= 2
+  if (team === 'a') return x >= 6 && y >= 6 && x + y >= 12
+  return x <= 4 && y <= 4 && x + y <= 8
 }
 
 export function mirrorTile(x: number, y: number): Tile {

@@ -1,5 +1,6 @@
 import type { ClassId, ColorId, Placement, PresetId, Unit } from './types'
 import { BUDGET, MAX_UNITS } from './types'
+import { deployZone } from './geometry'
 
 export type ClassDef = {
   id: ClassId
@@ -285,12 +286,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Brass & Cipher',
     pitch: 'A vanguard, a rifle, and a back-rank shroud over the medic and both nodes.',
     units: [
-      { classId: 'enforcer', x: 5, y: 8 },
-      { classId: 'marksman', x: 2, y: 9 },
-      { classId: 'cryptomancer', x: 6, y: 9 },
-      { classId: 'medic', x: 5, y: 9 },
-      { classId: 'bastion', x: 4, y: 9 },
-      { classId: 'fog', x: 5, y: 10 },
+      { classId: 'marksman', x: 6, y: 6 },
+      { classId: 'enforcer', x: 7, y: 6 },
+      { classId: 'cryptomancer', x: 8, y: 7 },
+      { classId: 'medic', x: 7, y: 7 },
+      { classId: 'bastion', x: 8, y: 8 },
+      { classId: 'fog', x: 9, y: 8 },
     ],
   },
   blitz: {
@@ -298,12 +299,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Clockwork Blitz',
     pitch: 'Two phantoms, two rifles, a vanguard, and a coil. No shroud — they close fast.',
     units: [
-      { classId: 'infiltrator', x: 1, y: 8 },
-      { classId: 'infiltrator', x: 9, y: 8 },
-      { classId: 'marksman', x: 3, y: 9 },
-      { classId: 'marksman', x: 7, y: 9 },
-      { classId: 'enforcer', x: 5, y: 8 },
-      { classId: 'tesla', x: 5, y: 10 },
+      { classId: 'infiltrator', x: 6, y: 6 },
+      { classId: 'infiltrator', x: 7, y: 6 },
+      { classId: 'marksman', x: 8, y: 6 },
+      { classId: 'marksman', x: 6, y: 7 },
+      { classId: 'enforcer', x: 9, y: 7 },
+      { classId: 'tesla', x: 8, y: 8 },
     ],
   },
   signal: {
@@ -311,12 +312,12 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Signal & Coil',
     pitch: 'Twin cipher lances, a relay, and a fog pocket over the medic.',
     units: [
-      { classId: 'fog', x: 5, y: 10 },
-      { classId: 'cryptomancer', x: 5, y: 9 },
-      { classId: 'medic', x: 4, y: 9 },
-      { classId: 'cryptomancer', x: 8, y: 9 },
-      { classId: 'marksman', x: 2, y: 8 },
-      { classId: 'tesla', x: 4, y: 8 },
+      { classId: 'marksman', x: 6, y: 6 },
+      { classId: 'cryptomancer', x: 7, y: 6 },
+      { classId: 'medic', x: 8, y: 7 },
+      { classId: 'cryptomancer', x: 7, y: 7 },
+      { classId: 'tesla', x: 9, y: 7 },
+      { classId: 'fog', x: 8, y: 8 },
     ],
   },
   foundry: {
@@ -324,11 +325,11 @@ export const PRESETS: Record<PresetId, Preset> = {
     name: 'Iron Foundry',
     pitch: 'A colossus, twin enforcers, a mortar, and a cipher bastion. No fog — pure plate.',
     units: [
-      { classId: 'colossus', x: 5, y: 8 },
-      { classId: 'enforcer', x: 3, y: 8 },
-      { classId: 'enforcer', x: 7, y: 8 },
-      { classId: 'artillerist', x: 5, y: 9 },
-      { classId: 'bastion', x: 5, y: 10 },
+      { classId: 'colossus', x: 7, y: 6 },
+      { classId: 'enforcer', x: 6, y: 6 },
+      { classId: 'enforcer', x: 8, y: 6 },
+      { classId: 'artillerist', x: 7, y: 7 },
+      { classId: 'bastion', x: 8, y: 8 },
     ],
   },
 }
@@ -401,9 +402,7 @@ function assertCatalog(): void {
     if (preset.units.length > MAX_UNITS) throw new Error(`${preset.id} has too many units`)
     if (draftError(preset.units)) throw new Error(`${preset.id}: ${draftError(preset.units)}`)
     for (const unit of preset.units) {
-      if (unit.x < 0 || unit.x > 10 || unit.y < 8 || unit.y > 10) {
-        throw new Error(`${preset.id} unit out of south ranks`)
-      }
+      if (!deployZone('a', unit.x, unit.y)) throw new Error(`${preset.id} unit out of the home corner`)
     }
   }
 }

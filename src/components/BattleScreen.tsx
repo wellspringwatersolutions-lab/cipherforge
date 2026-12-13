@@ -76,7 +76,9 @@ export function BattleScreen({
   const [deepHover, setDeepHover] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const [facePreview, setFacePreview] = useState<Dir | null>(null)
-  const [attackClass, setAttackClass] = useState<ClassId | null>(null)
+  const [attackFx, setAttackFx] = useState<{ classId: ClassId; from: Tile; to: Tile } | null>(null)
+  const [hitId, setHitId] = useState<string | null>(null)
+  const [secondsLeft, setSecondsLeft] = useState(60)
   const [walk, setWalk] = useState<{ id: string; path: Tile[]; step: number } | null>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const beatKey = state.aiQueue[0] ? JSON.stringify(state.aiQueue[0]) : ''
@@ -114,6 +116,25 @@ export function BattleScreen({
   }, [walk, active, dispatch])
 
   useEffect(() => {
+    setSecondsLeft(60)
+  }, [state.activeId, state.cycle])
+
+  useEffect(() => {
+    if (!ours || state.phase === 'over' || state.phase === 'handoff') return
+    const timer = window.setInterval(() => {
+      setSecondsLeft((left) => {
+        if (left <= 1) {
+          if (state.phase === 'face') dispatch({ type: 'FACE', dir: active?.facing ?? 'W' })
+          else dispatch({ type: 'END_TURN' })
+          return 60
+        }
+        return left - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [ours, state.phase, state.activeId, state.cycle, dispatch, active?.facing])
+
+  useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight)
   }, [state.log.length])
 
@@ -127,20 +148,20 @@ export function BattleScreen({
     return new Set(reachable(active, CLASSES[active.classId].move, blocked).map((tile) => keyOf(tile.x, tile.y)))
   }, [playing, state.phase, state.units, active, mobile])
 
-  const { attackKeys, healKeys } = useMemo(() => {
+  const { attackKeys, abilityKeys } = useMemo(() => {
     const attack = new Set<string>()
-    const heal = new Set<string>()
-    if (!playing || !active || CLASSES[active.classId].action === 'deepen') return { attackKeys: attack, healKeys: heal }
+    const ability = new Set<string>()
+    if (!playing || !active || CLASSES[active.classId].action === 'deepen') return { attackKeys: attack, abilityKeys: ability }
     for (let y = 0; y < 11; y += 1) {
       for (let x = 0; x < 11; x += 1) {
         const preview = previewAction(state.units, active, active, { x, y })
         if (!preview) continue
         const key = keyOf(x, y)
-        if (preview.kind === 'heal' || preview.kind === 'seal') heal.add(key)
-        else attack.add(key)
+        if (preview.kind === 'strike') attack.add(key)
+        else ability.add(key)
       }
     }
-    return { attackKeys: attack, healKeys: heal }
+    return { attackKeys: attack, abilityKeys: ability }
   }, [playing, state.units, active])
 
   const aoeKeys = useMemo(() => {
@@ -191,7 +212,7 @@ export function BattleScreen({
     return {
       move: moveKeys.has(key),
       act: attackKeys.has(key),
-      heal: healKeys.has(key),
+      heal: abilityKeys.has(key),
       aoe: aoeKeys.has(key),
       shroud,
     }
@@ -208,9 +229,15 @@ export function BattleScreen({
   const lines = state.log
     .map((line) => ({ id: line.id, text: logText(line, viewer) }))
     .filter((line): line is { id: number; text: string } => Boolean(line.text))
-  const visual = walk
-    ? { [walk.id]: walk.path[Math.min(walk.step, walk.path.length - 1)] ?? walk.path[0] ?? { x: 0, y: 0 } }
-    : undefined
+  const visual = (() => {
+    if (!walk) return undefined
+    const index = Math.min(walk.step, walk.path.length - 1)
+    const spot = walk.path[index]
+    const prev = index === 0 ? active : walk.path[index - 1]
+    if (!spot || !prev) return undefined
+    const facing: Dir = spot.x > prev.x ? 'E' : spot.x < prev.x ? 'W' : spot.y > prev.y ? 'S' : 'N'
+    return { [walk.id]: { x: spot.x, y: spot.y, facing } }
+  })()
 
   function beginWalk(x: number, y: number) {
     if (!active || walk || state.phase !== 'move') return
@@ -222,8 +249,13 @@ export function BattleScreen({
 
   function strike(x: number, y: number) {
     if (!active || walk) return
-    setAttackClass(active.classId)
-    window.setTimeout(() => setAttackClass(null), 720)
+    const target = state.units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y)
+    setAttackFx({ classId: active.classId, from: { x: active.x, y: active.y }, to: { x, y } })
+    if (target) {
+      window.setTimeout(() => setHitId(target.id), active.classId === 'artillerist' ? 420 : 280)
+      window.setTimeout(() => setHitId(null), active.classId === 'artillerist' ? 560 : 420)
+    }
+    window.setTimeout(() => setAttackFx(null), 760)
     dispatch({ type: 'ACT', x, y })
   }
 
@@ -238,7 +270,7 @@ export function BattleScreen({
           : ''
 
   return (
-    <div className={`battle-screen fullscreen${attackClass === 'artillerist' || attackClass === 'colossus' ? ' shake' : ''}`} data-testid="battle">
+    <div className={`battle-screen fullscreen${attackFx?.classId === 'artillerist' || attackFx?.classId === 'colossus' ? ' shake' : ''}`} data-testid="battle">
       <div className="battle-stage">
         <Board
           units={drawn}
@@ -251,7 +283,10 @@ export function BattleScreen({
           reveal={reveal}
           visual={visual}
           walkingId={walk?.id ?? null}
-          attackClass={attackClass}
+          attackClass={attackFx?.classId ?? null}
+          attackFrom={attackFx?.from ?? null}
+          attackTo={attackFx?.to ?? null}
+          hitId={hitId}
           showArrows={ours && state.phase === 'face' && !walk}
           facePreview={facePreview}
           onArrow={(dir) => dispatch({ type: 'FACE', dir })}
@@ -261,27 +296,47 @@ export function BattleScreen({
             if (!playing) return
             const key = keyOf(x, y)
             if (moveKeys.has(key)) beginWalk(x, y)
-            else if (attackKeys.has(key) || healKeys.has(key)) strike(x, y)
+            else if (attackKeys.has(key) || abilityKeys.has(key)) strike(x, y)
           }}
         />
       </div>
-      <header className="hud hud-left">
+      <header className="hud hud-left unit-info" data-testid="unit-info">
         <p className="eyebrow">Turn {state.cycle}</p>
-        <strong data-testid="active-name">{activeTitle}</strong>
-        {active && activeIntel !== 'blip' && (
-          <div className="hud-unit">
-            <UnitPortrait id={active.classId} className="portrait tiny" />
-            <span className="iso-hp hud-hp">
-              <span style={{ width: `${(active.hp / active.maxHp) * 100}%` }} />
-            </span>
-            <small>
-              {active.hp}/{active.maxHp} HP
-            </small>
-          </div>
+        {subject && subjectIntel === 'blip' ? (
+          <>
+            <strong>Hidden unit</strong>
+            <p>{shroudHint()}</p>
+          </>
+        ) : subject ? (
+          <>
+            <div className="hud-unit">
+              <UnitPortrait id={subject.classId} className="portrait tiny" />
+              <div>
+                <strong data-testid="active-name">{CLASSES[subject.classId].name}</strong>
+                <span className="iso-hp hud-hp">
+                  <span style={{ width: `${(subject.hp / subject.maxHp) * 100}%` }} />
+                </span>
+                <small>
+                  {subject.hp}/{subject.maxHp} HP
+                </small>
+              </div>
+            </div>
+            <p className="fine">
+              Power {CLASSES[subject.classId].power} · Armor {CLASSES[subject.classId].armor} · Block {CLASSES[subject.classId].block}% · Move {CLASSES[subject.classId].move} · Range {CLASSES[subject.classId].range}
+            </p>
+            <p>{CLASSES[subject.classId].blurb}</p>
+          </>
+        ) : (
+          <strong data-testid="active-name">{activeTitle}</strong>
         )}
+        {preview && preview.lines.map((line) => <p key={line}>{line}</p>)}
         {state.aiQueue.length > 0 && <p className="thinking" data-testid="ai-thinking">Opponent is moving</p>}
       </header>
       <div className="hud hud-right">
+        <div className="turn-timer" data-testid="turn-timer">
+          {active && activeIntel !== 'blip' && <UnitPortrait id={active.classId} className="portrait tiny" />}
+          <span>{secondsLeft}s</span>
+        </div>
         <button type="button" data-testid="open-guide" onClick={onGuide}>? Guide</button>
         <button type="button" onClick={onLeave}>Leave</button>
         <button type="button" onClick={() => setOrderOpen((open) => !open)}>Turn Order</button>
@@ -300,22 +355,7 @@ export function BattleScreen({
         )}
       </div>
       <div className="float-tip" data-testid="preview">
-        {preview ? (
-          <>
-            <strong>{preview.title}</strong>
-            {preview.lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </>
-        ) : hoverUnit && subjectIntel === 'blip' ? (
-          <p>{shroudHint()}</p>
-        ) : subject && subjectIntel !== 'blip' ? (
-          <p>
-            {CLASSES[subject.classId].name} · {subject.hp}/{subject.maxHp} HP · Armor {CLASSES[subject.classId].armor}
-          </p>
-        ) : (
-          <p className="quiet">{playing ? 'Blue tiles move. Red tiles attack. Green tiles help an ally.' : 'Arrows around the unit set which way they guard.'}</p>
-        )}
+        <p className="quiet">{playing ? 'Blue walks. Red attacks. Gold is an ability.' : 'Click an arrow on the ground around the unit.'}</p>
       </div>
       {ours && state.phase !== 'face' && (
         <div className="dock">
@@ -336,8 +376,8 @@ export function BattleScreen({
                 onMouseEnter={() => setDeepHover(true)}
                 onMouseLeave={() => setDeepHover(false)}
                 onClick={() => {
-                  setAttackClass('fog')
-                  window.setTimeout(() => setAttackClass(null), 720)
+                  setAttackFx({ classId: 'fog', from: { x: active.x, y: active.y }, to: { x: active.x, y: active.y } })
+                  window.setTimeout(() => setAttackFx(null), 720)
                   dispatch({ type: 'DEEPEN' })
                 }}
               >

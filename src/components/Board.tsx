@@ -33,9 +33,12 @@ type BoardProps = {
   onTile: (x: number, y: number) => void
   onHover: (tile: { x: number; y: number } | null) => void
   onDropClass?: (classId: ClassId, x: number, y: number) => void
-  visual?: Record<string, { x: number; y: number }>
+  visual?: Record<string, { x: number; y: number; facing?: Dir }>
   walkingId?: string | null
   attackClass?: ClassId | null
+  attackFrom?: { x: number; y: number } | null
+  attackTo?: { x: number; y: number } | null
+  hitId?: string | null
   showArrows?: boolean
   facePreview?: Dir | null
   onArrow?: (dir: Dir) => void
@@ -83,6 +86,9 @@ export function Board({
   visual,
   walkingId,
   attackClass,
+  attackFrom,
+  attackTo,
+  hitId,
   showArrows,
   facePreview,
   onArrow,
@@ -171,7 +177,7 @@ export function Board({
       })}
       {drawn.map(({ unit, intel, veiled }) => {
         const spot = visual?.[unit.id] ?? { x: unit.x, y: unit.y }
-        const facing = unit.id === activeId && facePreview ? facePreview : unit.facing
+        const facing = spot.facing ?? (unit.id === activeId && facePreview ? facePreview : unit.facing)
         const pos = origin(spot.x, spot.y)
         const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp))
         const bar = ratio > 0.55 ? '#9dff72' : ratio > 0.3 ? '#ffc14d' : '#ff5a4a'
@@ -179,7 +185,7 @@ export function Board({
         return (
           <div
             key={unit.id}
-            className={`iso-unit${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}`}
+            className={`iso-unit${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}${hitId === unit.id ? ' recoiling' : ''}${attackClass && attackFrom && unit.id === activeId && (unit.classId === 'enforcer' || unit.classId === 'infiltrator' || unit.classId === 'colossus') ? ' lunging' : ''}`}
             data-unit="1"
             data-testid={`unit-${unit.id}`}
             data-intel={blip ? 'blip' : 'known'}
@@ -200,8 +206,9 @@ export function Board({
               onTile(unit.x, unit.y)
             }}
           >
-            <span className="iso-ring" />
             <span className="iso-shadow" />
+            <span className="iso-ring" />
+            {!blip && <span className={`front-wedge face-${facing}`} />}
             {!blip && <span className={`gear gear-${unit.classId}`} />}
             {blip ? (
               <span className="iso-blip" aria-hidden="true">?</span>
@@ -237,7 +244,19 @@ export function Board({
           </button>
         )
       })}
-      {attackClass && <div className="attack-flag" data-attack={attackClass} />}
+      {attackClass && attackFrom && attackTo && (
+        <span
+          className={`projectile proj-${attackClass}`}
+          data-testid="projectile"
+          data-attack={attackClass}
+          style={{
+            left: origin(attackClass === 'enforcer' || attackClass === 'infiltrator' || attackClass === 'colossus' ? attackTo.x : attackFrom.x, attackClass === 'enforcer' || attackClass === 'infiltrator' || attackClass === 'colossus' ? attackTo.y : attackFrom.y).left + TW / 2,
+            top: origin(attackClass === 'enforcer' || attackClass === 'infiltrator' || attackClass === 'colossus' ? attackTo.x : attackFrom.x, attackClass === 'enforcer' || attackClass === 'infiltrator' || attackClass === 'colossus' ? attackTo.y : attackFrom.y).top + TH / 2,
+            ['--dx' as string]: `${origin(attackTo.x, attackTo.y).left - origin(attackFrom.x, attackFrom.y).left}px`,
+            ['--dy' as string]: `${origin(attackTo.x, attackTo.y).top - origin(attackFrom.x, attackFrom.y).top}px`,
+          }}
+        />
+      )}
     </div>
   )
 }

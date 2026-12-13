@@ -30,7 +30,7 @@ function asUnit(placement: Placement, team: TeamId, index: number): Unit {
     y: placement.y,
     hp: stats.hp,
     maxHp: stats.hp,
-    facing: team === 'a' ? 'N' : 'S',
+    facing: team === 'a' ? 'W' : 'E',
     readyAt: stats.speed,
     jam: 0,
     sealedBy: null,

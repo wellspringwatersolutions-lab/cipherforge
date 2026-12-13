@@ -326,8 +326,8 @@ button.textish { background: transparent; border-color: transparent; color: var(
   filter: drop-shadow(0 0 10px #ff3b3b);
 }
 .iso-tile.mark-heal {
-  background: linear-gradient(180deg, #b6ffb0, #128a3a 72%);
-  filter: drop-shadow(0 0 10px #3dff7a);
+  background: linear-gradient(180deg, #ffe08a, #c48a12 72%);
+  filter: drop-shadow(0 0 10px #ffd15a);
 }
 .iso-tile.mark-aoe {
   background:
@@ -411,15 +411,53 @@ button.textish { background: transparent; border-color: transparent; color: var(
 .iso-shadow {
   position: absolute;
   left: 50%;
-  bottom: 4px;
-  width: 36px;
-  height: 10px;
+  bottom: 0;
+  width: 48px;
+  height: 16px;
   transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.62);
   border-radius: 50%;
-  filter: blur(1px);
+  filter: blur(0.4px);
   pointer-events: none;
 }
+.front-wedge {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 11px solid #fff4d2;
+  filter: drop-shadow(0 0 3px #ffe7a3);
+  pointer-events: none;
+  z-index: 3;
+}
+.front-wedge.face-N { left: 34px; bottom: 16px; transform: rotate(40deg); }
+.front-wedge.face-E { left: 42px; bottom: 6px; transform: rotate(130deg); }
+.front-wedge.face-S { left: 22px; bottom: 0; transform: rotate(220deg); }
+.front-wedge.face-W { left: 8px; bottom: 10px; transform: rotate(-40deg); }
+.iso-unit.recoiling .iso-sprite { animation: recoil 0.14s linear; filter: brightness(2.4) drop-shadow(0 10px 4px rgba(0,0,0,0.55)); }
+.iso-unit.lunging .iso-sprite { animation: lunge 0.32s ease-out; }
+.projectile {
+  position: absolute;
+  z-index: 90;
+  pointer-events: none;
+  animation: fly 0.42s linear forwards;
+}
+.proj-marksman { width: 18px; height: 5px; margin: -2px 0 0 -9px; background: #e8ffff; box-shadow: 0 0 12px 4px #7fffff; }
+.proj-cryptomancer { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #39ff7a; box-shadow: 0 0 14px 4px #39ff7a; }
+.proj-artillerist { width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #ffb060; box-shadow: 0 0 12px #ffd0a0; animation-duration: 0.5s; }
+.proj-medic { width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #d6ff8a; box-shadow: 0 0 14px #7dff9a; }
+.proj-tesla { width: 8px; height: 28px; margin: -14px 0 0 -4px; background: linear-gradient(#fff, #67e7ff); box-shadow: 0 0 16px #67e7ff; }
+.proj-enforcer, .proj-infiltrator, .proj-colossus, .proj-bastion, .proj-fog {
+  width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #ffe14a; box-shadow: 0 0 18px 6px #ffe14a; animation: spark 0.35s ease-out forwards;
+}
+.turn-timer { display: flex; align-items: center; gap: 6px; color: #ffe7a8; font-size: 18px; }
+.unit-info { max-width: 340px; background: rgba(12,10,8,0.88); border: 1px solid rgba(226,182,87,0.4); padding: 8px 10px; }
+.unit-info p { margin: 4px 0 0; font-size: 12px; line-height: 1.35; }
+@keyframes fly { to { transform: translate(var(--dx), var(--dy)); } }
+@keyframes spark { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }
+@keyframes recoil { 40% { translate: -6px 2px; } }
+@keyframes lunge { 45% { translate: -14px -8px; } }
 .iso-unit.active .iso-ring { animation: beacon 1.1s ease-in-out infinite; }
 .iso-hp {
   position: absolute;

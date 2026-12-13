@@ -92,6 +92,10 @@ let blocked = battle(
   [{ classId: 'enforcer', x: 5, y: 4 }],
   blockedSeed,
 )
+blocked = {
+  ...blocked,
+  units: blocked.units.map((unit) => (unit.classId === 'enforcer' ? { ...unit, facing: 'S' as const } : unit)),
+}
 blocked = reducer(blocked, { type: 'HOLD' })
 blocked = reducer(blocked, { type: 'ACT', x: 5, y: 4 })
 assert.equal(blocked.units.find((entry) => entry.classId === 'enforcer')?.hp, 14)
@@ -102,6 +106,10 @@ let landed = battle(
   [{ classId: 'enforcer', x: 5, y: 4 }],
   cleanSeed,
 )
+landed = {
+  ...landed,
+  units: landed.units.map((unit) => (unit.classId === 'enforcer' ? { ...unit, facing: 'S' as const } : unit)),
+}
 landed = reducer(landed, { type: 'HOLD' })
 landed = reducer(landed, { type: 'ACT', x: 5, y: 4 })
 assert.equal(landed.units.find((entry) => entry.classId === 'enforcer')?.hp, 12)
