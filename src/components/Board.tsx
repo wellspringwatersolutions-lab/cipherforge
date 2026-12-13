@@ -1,0 +1,243 @@
+import { FILES, rankOf } from '../game/geometry'
+function spriteSrc(id: ClassId): string {
+  return `/sprites/${id}.png`
+}
+import type { DragEvent } from 'react'
+import type { ClassId, Dir, Flash, FloatText, Intel, TeamId, Unit } from '../game/types'
+import { GRID } from '../game/types'
+
+export type TileMark = {
+  move?: boolean
+  act?: boolean
+  heal?: boolean
+  aoe?: boolean
+  shroud?: 'own' | 'enemy' | 'both' | 'spotted'
+  zone?: 'a' | 'b'
+}
+
+export type DrawnUnit = {
+  unit: Unit
+  intel: Intel
+  veiled: boolean
+}
+
+type BoardProps = {
+  units: DrawnUnit[]
+  activeId: string | null
+  metals: Record<TeamId, string>
+  marks: (x: number, y: number) => TileMark
+  floats: FloatText[]
+  flashes: Flash[]
+  viewer: TeamId
+  reveal: boolean
+  onTile: (x: number, y: number) => void
+  onHover: (tile: { x: number; y: number } | null) => void
+  onDropClass?: (classId: ClassId, x: number, y: number) => void
+  visual?: Record<string, { x: number; y: number }>
+  walkingId?: string | null
+  attackClass?: ClassId | null
+  showArrows?: boolean
+  facePreview?: Dir | null
+  onArrow?: (dir: Dir) => void
+  onArrowHover?: (dir: Dir | null) => void
+}
+
+const TW = 64
+const TH = 32
+const PAD_TOP = 92
+
+function showFx(scope: 'all' | TeamId, viewer: TeamId, reveal: boolean): boolean {
+  return reveal || scope === 'all' || scope === viewer
+}
+
+function origin(x: number, y: number): { left: number; top: number } {
+  return {
+    left: (x - y) * (TW / 2) + (GRID - 1) * (TW / 2),
+    top: (x + y) * (TH / 2) + PAD_TOP,
+  }
+}
+
+function faceFlip(dir: Dir): boolean {
+  return dir === 'W' || dir === 'N'
+}
+
+const ARROWS: { dir: Dir; dx: number; dy: number; glyph: string }[] = [
+  { dir: 'N', dx: 0, dy: -1, glyph: '↗' },
+  { dir: 'E', dx: 1, dy: 0, glyph: '↘' },
+  { dir: 'S', dx: 0, dy: 1, glyph: '↙' },
+  { dir: 'W', dx: -1, dy: 0, glyph: '↖' },
+]
+
+export function Board({
+  units,
+  activeId,
+  metals,
+  marks,
+  floats,
+  flashes,
+  viewer,
+  reveal,
+  onTile,
+  onHover,
+  onDropClass,
+  visual,
+  walkingId,
+  attackClass,
+  showArrows,
+  facePreview,
+  onArrow,
+  onArrowHover,
+}: BoardProps) {
+  const tiles = []
+  for (let y = 0; y < GRID; y += 1) {
+    for (let x = 0; x < GRID; x += 1) tiles.push({ x, y })
+  }
+  tiles.sort((a, b) => a.x + a.y - (b.x + b.y) || a.y - b.y)
+  const drawn = [...units].filter((entry) => entry.unit.hp > 0).sort((a, b) => a.unit.x + a.unit.y - (b.unit.x + b.unit.y))
+
+  return (
+    <div
+      className="iso-board"
+      data-testid="board"
+      style={{ width: GRID * TW, height: PAD_TOP + GRID * TH + 16 }}
+      onMouseLeave={() => onHover(null)}
+    >
+      {tiles.map(({ x, y }) => {
+        const mark = marks(x, y)
+        const pos = origin(x, y)
+        const occupant = drawn.find((entry) => entry.unit.x === x && entry.unit.y === y)
+        const className = [
+          'iso-tile',
+          mark.zone === 'a' ? 'zone-a' : '',
+          mark.zone === 'b' ? 'zone-b' : '',
+          mark.move ? 'mark-move' : '',
+          mark.act ? 'mark-act' : '',
+          mark.heal ? 'mark-heal' : '',
+          mark.aoe ? 'mark-aoe' : '',
+          mark.shroud === 'own' ? 'shroud-own' : '',
+          mark.shroud === 'enemy' ? 'shroud-enemy' : '',
+          mark.shroud === 'both' ? 'shroud-both' : '',
+          mark.shroud === 'spotted' ? 'shroud-spotted' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+        return (
+          <div
+            key={`t-${x}-${y}`}
+            role="button"
+            tabIndex={0}
+            className={className}
+            data-testid={`tile-${x}-${y}`}
+            data-move={mark.move ? '1' : undefined}
+            data-act={mark.act ? '1' : undefined}
+            data-shroud={mark.shroud}
+            style={{ left: pos.left, top: pos.top, zIndex: x + y }}
+            onClick={() => onTile(x, y)}
+            onMouseEnter={() => onHover({ x, y })}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') onTile(x, y)
+            }}
+            onDragOver={(event: DragEvent<HTMLDivElement>) => {
+              if (!onDropClass) return
+              event.preventDefault()
+            }}
+            onDrop={(event: DragEvent<HTMLDivElement>) => {
+              if (!onDropClass) return
+              event.preventDefault()
+              const classId = event.dataTransfer.getData('text/class')
+              if (classId) onDropClass(classId as ClassId, x, y)
+            }}
+            aria-label={`${FILES[x]}${rankOf(y)}`}
+          >
+            {x === 0 && <span className="iso-rank">{rankOf(y)}</span>}
+            {y === GRID - 1 && <span className="iso-file">{FILES[x]}</span>}
+            {occupant && occupant.intel !== 'blip' && (
+              <i className={`iso-chev ${occupant.unit.id === activeId && facePreview ? facePreview : occupant.unit.facing}`} />
+            )}
+            {flashes
+              .filter((flash) => flash.x === x && flash.y === y && showFx(flash.scope, viewer, reveal))
+              .map((flash) => (
+                <span key={flash.id} className={`flash ${flash.kind}`} />
+              ))}
+            {floats
+              .filter((float) => float.x === x && float.y === y && showFx(float.scope, viewer, reveal))
+              .map((float) => (
+                <span key={float.id} className={`floater ${float.kind}`}>
+                  {float.text}
+                </span>
+              ))}
+          </div>
+        )
+      })}
+      {drawn.map(({ unit, intel, veiled }) => {
+        const spot = visual?.[unit.id] ?? { x: unit.x, y: unit.y }
+        const facing = unit.id === activeId && facePreview ? facePreview : unit.facing
+        const pos = origin(spot.x, spot.y)
+        const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp))
+        const bar = ratio > 0.55 ? '#9dff72' : ratio > 0.3 ? '#ffc14d' : '#ff5a4a'
+        const blip = intel === 'blip'
+        return (
+          <div
+            key={unit.id}
+            className={`iso-unit${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}`}
+            data-unit="1"
+            data-testid={`unit-${unit.id}`}
+            data-intel={blip ? 'blip' : 'known'}
+            data-class={blip ? undefined : unit.classId}
+            data-veiled={veiled ? '1' : '0'}
+            data-x={spot.x}
+            data-y={spot.y}
+            data-walking={walkingId === unit.id ? '1' : undefined}
+            style={{
+              left: pos.left + TW / 2,
+              top: pos.top + TH / 2,
+              zIndex: spot.x + spot.y + 20,
+              color: metals[unit.team],
+            }}
+            onMouseEnter={() => onHover({ x: unit.x, y: unit.y })}
+            onClick={(event) => {
+              event.stopPropagation()
+              onTile(unit.x, unit.y)
+            }}
+          >
+            <span className="iso-ring" />
+            <span className="iso-shadow" />
+            {!blip && <span className={`gear gear-${unit.classId}`} />}
+            {blip ? (
+              <span className="iso-blip" aria-hidden="true">?</span>
+            ) : (
+              <img className="iso-sprite" src={spriteSrc(unit.classId)} alt="" draggable={false} />
+            )}
+            {!blip && (
+              <span className="iso-hp" aria-hidden="true">
+                <span style={{ width: `${ratio * 100}%`, background: bar }} />
+              </span>
+            )}
+            {!blip && unit.jam > 0 && <em className="jam-pip">JAM</em>}
+          </div>
+        )
+      })}
+      {showArrows && activeId && drawn.some((entry) => entry.unit.id === activeId) && ARROWS.map((arrow) => {
+        const owner = drawn.find((entry) => entry.unit.id === activeId)
+        if (!owner) return null
+        const spot = visual?.[owner.unit.id] ?? { x: owner.unit.x, y: owner.unit.y }
+        const pos = origin(spot.x + arrow.dx, spot.y + arrow.dy)
+        return (
+          <button
+            key={arrow.dir}
+            type="button"
+            className="iso-arrow"
+            data-testid={`arrow-${arrow.dir}`}
+            style={{ left: pos.left + TW / 2, top: pos.top + TH / 2, zIndex: 80 }}
+            onMouseEnter={() => onArrowHover?.(arrow.dir)}
+            onMouseLeave={() => onArrowHover?.(null)}
+            onClick={() => onArrow?.(arrow.dir)}
+          >
+            {arrow.glyph}
+          </button>
+        )
+      })}
+      {attackClass && <div className="attack-flag" data-attack={attackClass} />}
+    </div>
+  )
+}
