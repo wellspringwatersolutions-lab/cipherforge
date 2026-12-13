@@ -3,8 +3,8 @@ import { disk } from './geometry'
 import type { Tile } from './geometry'
 
 export function shroudRadius(unit: Unit): number {
-  if (unit.classId !== 'fog' || unit.hp <= 0) return 0
-  return unit.deep ? 2 : 1
+  if (unit.classId !== 'fog' || unit.hp <= 0 || !unit.cloud) return 0
+  return 2
 }
 
 export function shroudTilesFor(unit: Unit, radius = shroudRadius(unit)): Tile[] {

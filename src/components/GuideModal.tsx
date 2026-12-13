@@ -21,8 +21,7 @@ export function GuideModal({ onClose }: { onClose: () => void }) {
           <section>
             <h3>Cycle tempo</h3>
             <p>
-              The unit with the lowest due time acts. Wait adds its speed. A move adds speed + 2. An action adds speed + 4.
-              Move and action together add speed + 8. Faster recovery means the next cycle comes sooner.
+              The unit with the lowest due time acts. After a turn, that unit waits its Recovery number. Only physical attacks can be blocked.
             </p>
           </section>
           <section>
@@ -64,7 +63,7 @@ export function GuideModal({ onClose }: { onClose: () => void }) {
                       </strong>
                       <p>{stats.blurb}</p>
                       <p className="fine">
-                        HP {stats.hp} · plate {stats.armor} · move {stats.move} · range {stats.minRange === stats.range ? stats.range : `${stats.minRange}–${stats.range}`} · power {stats.power} · block {stats.block}% · speed {stats.speed}
+                        HP {stats.hp} · armor {stats.armor}% · move {stats.move} · range {stats.minRange === stats.range ? stats.range : `${stats.minRange}–${stats.range}`} · power {stats.power} · block {stats.block}% · recovery {stats.recovery}
                       </p>
                     </div>
                   </li>

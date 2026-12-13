@@ -10,6 +10,8 @@ import { SetupScreen } from './components/SetupScreen'
 import { initialState, reducer } from './game/reducer'
 import type { Action, GameState, Placement, TeamId } from './game/types'
 
+const offline = import.meta.env.VITE_OFFLINE === '1'
+
 type Route = 'login' | 'lobby' | 'guide' | 'local' | 'room'
 
 type RoomView = {
@@ -27,8 +29,8 @@ type RoomView = {
 
 export default function App() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState)
-  const [route, setRoute] = useState<Route>('login')
-  const [user, setUser] = useState<SessionUser | null>(null)
+  const [route, setRoute] = useState<Route>(offline ? 'lobby' : 'login')
+  const [user, setUser] = useState<SessionUser | null>(offline ? { name: 'You', wins: 0, losses: 0, guest: true } : null)
   const [returnTo, setReturnTo] = useState<Route>('lobby')
   const [room, setRoom] = useState<RoomView | null>(null)
   const [players, setPlayers] = useState<string[]>([])
@@ -69,7 +71,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!user) return
+    if (!user || offline) return
     const token = localStorage.getItem('cipherforge-token')
     const next = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
     socketRef.current = next
@@ -157,6 +159,7 @@ export default function App() {
           matches={matches}
           chat={chat}
           joinError={joinError}
+          offline={offline}
           onGuide={openGuide}
           onQuick={quickPlay}
           onSolo={() => {

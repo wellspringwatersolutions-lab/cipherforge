@@ -20,13 +20,31 @@ export type ClassId =
   | 'infiltrator'
   | 'cryptomancer'
   | 'colossus'
-  | 'tesla'
+  | 'mason'
+  | 'thornsmith'
+  | 'projector'
+  | 'shade'
+  | 'censer'
+  | 'relay'
   | 'bastion'
   | 'fog'
 
 export type PresetId = 'brass' | 'blitz' | 'signal' | 'foundry'
 
-export type ActionKind = 'strike' | 'lance' | 'mortar' | 'heal' | 'seal' | 'deepen'
+export type ActionKind =
+  | 'strike'
+  | 'line'
+  | 'cross'
+  | 'splash'
+  | 'boulder'
+  | 'poison'
+  | 'frost'
+  | 'heal'
+  | 'shield'
+  | 'arc'
+  | 'cloud'
+  | 'bubble'
+  | 'deepen'
 
 export type Placement = {
   classId: ClassId
@@ -45,8 +63,20 @@ export type Unit = {
   facing: Dir
   readyAt: number
   jam: number
-  sealedBy: string | null
-  deep: boolean
+  poison: number
+  frozenBy: string | null
+  shield: number
+  focusId: string | null
+  focusHp: number
+  cloud: boolean
+}
+
+export type Tree = { id: string; x: number; y: number; hp: number }
+export type Bubble = { ownerId: string; tiles: { x: number; y: number }[] }
+
+export type Field = {
+  trees: Tree[]
+  bubbles: Bubble[]
 }
 
 export type Intel = 'self' | 'full' | 'blip'
@@ -107,7 +137,14 @@ export type ActionPreview = {
   healTargetId?: string
   healAmount?: number
   purge?: boolean
-  sealTargetId?: string
+  shieldTargetId?: string
+  shieldAmount?: number
+  frostTargetId?: string
+  poisonTurns?: number
+  poisonDamage?: number
+  knockback?: number
+  grow?: { x: number; y: number }[]
+  bubbleTiles?: { x: number; y: number }[]
 }
 
 export type GameState = {
@@ -139,6 +176,8 @@ export type GameState = {
   winner: TeamId | 'draw' | null
   aiQueue: AiBeat[]
   lastTeam: TeamId | null
+  trees: Tree[]
+  bubbles: Bubble[]
 }
 
 export type Action =

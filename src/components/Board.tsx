@@ -1,9 +1,7 @@
-import { isoOrigin, playable, tileFromPoint } from '../game/geometry'
-function spriteSrc(id: ClassId): string {
-  return `/sprites/${id}.png`
-}
 import type { DragEvent } from 'react'
-import type { ClassId, Dir, Flash, FloatText, Intel, TeamId, Unit } from '../game/types'
+import { isoOrigin, playable, tileFromPoint } from '../game/geometry'
+import { spriteUrl, TREE_URL } from '../game/sprites'
+import type { Bubble, ClassId, Dir, Flash, FloatText, Intel, TeamId, Tree, Unit } from '../game/types'
 import { GRID } from '../game/types'
 
 export type TileMark = {
@@ -20,6 +18,7 @@ export type DrawnUnit = {
   unit: Unit
   intel: Intel
   veiled: boolean
+  dying?: boolean
 }
 
 type BoardProps = {
@@ -40,10 +39,10 @@ type BoardProps = {
   attackFrom?: { x: number; y: number } | null
   attackTo?: { x: number; y: number } | null
   hitId?: string | null
-  showArrows?: boolean
   facePreview?: Dir | null
-  onArrow?: (dir: Dir) => void
-  onArrowHover?: (dir: Dir | null) => void
+  trees?: Tree[]
+  bubbles?: Bubble[]
+  ghosts?: { x: number; y: number; text: string }[]
 }
 
 const TW = 58
@@ -66,17 +65,6 @@ function pointerTile(event: { currentTarget: EventTarget & Element; clientX: num
   return tileFromPoint((event.clientX - rect.left) / scaleX, (event.clientY - rect.top) / scaleY)
 }
 
-function faceFlip(dir: Dir): boolean {
-  return dir === 'W' || dir === 'N'
-}
-
-const ARROWS: { dir: Dir; dx: number; dy: number; glyph: string }[] = [
-  { dir: 'N', dx: 0, dy: -1, glyph: '↗' },
-  { dir: 'E', dx: 1, dy: 0, glyph: '↘' },
-  { dir: 'S', dx: 0, dy: 1, glyph: '↙' },
-  { dir: 'W', dx: -1, dy: 0, glyph: '↖' },
-]
-
 export function Board({
   units,
   activeId,
@@ -95,17 +83,17 @@ export function Board({
   attackFrom,
   attackTo,
   hitId,
-  showArrows,
   facePreview,
-  onArrow,
-  onArrowHover,
+  trees = [],
+  bubbles = [],
+  ghosts = [],
 }: BoardProps) {
   const tiles = []
   for (let y = 0; y < GRID; y += 1) {
     for (let x = 0; x < GRID; x += 1) if (playable(x, y)) tiles.push({ x, y })
   }
   tiles.sort((a, b) => a.x + a.y - (b.x + b.y) || a.y - b.y)
-  const drawn = [...units].filter((entry) => entry.unit.hp > 0).sort((a, b) => a.unit.x + a.unit.y - (b.unit.x + b.unit.y))
+  const drawn = [...units].filter((entry) => entry.unit.hp > 0 || entry.dying).sort((a, b) => a.unit.x + a.unit.y - (b.unit.x + b.unit.y))
 
   return (
     <div
@@ -184,7 +172,7 @@ export function Board({
           </div>
         )
       })}
-      {drawn.map(({ unit, intel, veiled }) => {
+      {drawn.map(({ unit, intel, veiled, dying }) => {
         const spot = visual?.[unit.id] ?? { x: unit.x, y: unit.y }
         const facing = spot.facing ?? (unit.id === activeId && facePreview ? facePreview : unit.facing)
         const pos = origin(spot.x, spot.y)
@@ -194,7 +182,7 @@ export function Board({
         return (
           <div
             key={unit.id}
-            className={`iso-unit team-${unit.team}${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${marks(spot.x, spot.y).blast ? ' targeted' : ''}${faceFlip(facing) ? ' flip' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}${hitId === unit.id ? ' recoiling' : ''}${attackClass && attackFrom && unit.id === activeId && (unit.classId === 'enforcer' || unit.classId === 'infiltrator' || unit.classId === 'colossus') ? ' lunging' : ''}`}
+            className={`iso-unit team-${unit.team}${unit.id === activeId ? ' active' : ''}${blip ? ' blip' : ''}${veiled ? ' veiled' : ''}${dying ? ' dying' : ''}${unit.frozenBy ? ' frozen' : ''}${marks(spot.x, spot.y).blast ? ' targeted' : ''}${unit.classId === 'colossus' ? ' colossus' : ''}${walkingId === unit.id ? ` walking gait-${unit.classId}` : ''}${hitId === unit.id ? ' recoiling' : ''}${attackClass && attackFrom && unit.id === activeId && (unit.classId === 'enforcer' || unit.classId === 'infiltrator' || unit.classId === 'colossus' || unit.classId === 'mason') ? ' lunging' : ''}`}
             data-unit="1"
             data-testid={`unit-${unit.id}`}
             data-intel={blip ? 'blip' : 'known'}
@@ -202,6 +190,7 @@ export function Board({
             data-veiled={veiled ? '1' : '0'}
             data-x={spot.x}
             data-y={spot.y}
+            data-facing={facing}
             data-walking={walkingId === unit.id ? '1' : undefined}
             style={{
               left: pos.left + TW / 2,
@@ -212,12 +201,10 @@ export function Board({
           >
             <span className="iso-shadow" />
             <span className="iso-ring" />
-            {!blip && <span className={`front-wedge face-${facing}`} />}
-            {!blip && <span className={`gear gear-${unit.classId}`} />}
             {blip ? (
               <span className="iso-blip" aria-hidden="true">?</span>
             ) : (
-              <img className="iso-sprite" src={spriteSrc(unit.classId)} alt="" draggable={false} />
+              <img className="iso-sprite" src={spriteUrl(unit.classId, facing)} alt="" draggable={false} />
             )}
             {!blip && (
               <span className="iso-hp" aria-hidden="true">
@@ -228,26 +215,26 @@ export function Board({
           </div>
         )
       })}
-      {showArrows && activeId && drawn.some((entry) => entry.unit.id === activeId) && ARROWS.map((arrow) => {
-        const owner = drawn.find((entry) => entry.unit.id === activeId)
-        if (!owner) return null
-        const spot = visual?.[owner.unit.id] ?? { x: owner.unit.x, y: owner.unit.y }
-        if (!playable(spot.x + arrow.dx, spot.y + arrow.dy)) return null
-        const pos = origin(spot.x + arrow.dx, spot.y + arrow.dy)
+      {trees.filter((tree) => tree.hp > 0).map((tree) => {
+        const pos = origin(tree.x, tree.y)
         return (
-          <button
-            key={arrow.dir}
-            type="button"
-            className="iso-arrow"
-            data-testid={`arrow-${arrow.dir}`}
-            style={{ left: pos.left + TW / 2, top: pos.top + TH / 2, zIndex: 80 }}
-            onMouseEnter={() => onArrowHover?.(arrow.dir)}
-            onMouseLeave={() => onArrowHover?.(null)}
-            onClick={() => onArrow?.(arrow.dir)}
-          >
-            {arrow.glyph}
-          </button>
+          <img
+            key={tree.id}
+            className="thorn-tree"
+            data-testid={`tree-${tree.x}-${tree.y}`}
+            src={TREE_URL}
+            alt=""
+            style={{ left: pos.left + TW / 2, top: pos.top + TH / 2, zIndex: tree.x + tree.y + 12 }}
+          />
         )
+      })}
+      {bubbles.flatMap((bubble) => bubble.tiles.map((tile) => {
+        const pos = origin(tile.x, tile.y)
+        return <span key={`${bubble.ownerId}-${tile.x}-${tile.y}`} className="bubble-tile" data-testid="bubble" style={{ left: pos.left, top: pos.top }} />
+      }))}
+      {ghosts.map((ghost, index) => {
+        const pos = origin(ghost.x, ghost.y)
+        return <span key={`ghost-${index}`} className="floater damage preview-num" style={{ left: pos.left + TW / 2, top: pos.top }}>{ghost.text}</span>
       })}
       {attackClass && attackFrom && attackTo && (
         <span

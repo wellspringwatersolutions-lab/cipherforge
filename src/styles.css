@@ -228,7 +228,7 @@ button.textish { background: transparent; border-color: transparent; color: var(
 .gear-tesla { box-shadow: 0 0 16px 8px #67e7ff; background: #e8fbff; }
 .gear-bastion { box-shadow: 0 0 16px 8px #5dffe0; background: #d8fff4; }
 .gear-fog { box-shadow: 0 0 14px 8px #d8fff0; background: rgba(255,255,255,0.8); animation: steam 1.4s ease-in-out infinite; }
-.iso-unit.colossus .iso-sprite { height: 58px; max-width: 50px; }
+.iso-unit.colossus .iso-sprite { height: 62px; bottom: -4px; }
 .iso-unit.walking.gait-enforcer .iso-sprite { animation: stomp 0.21s ease-in-out infinite; }
 .iso-unit.walking.gait-marksman .iso-sprite { animation: jog 0.11s linear infinite; }
 .iso-unit.walking.gait-artillerist .iso-sprite { animation: lumber 0.26s ease-in-out infinite; }
@@ -330,10 +330,12 @@ button.textish { background: transparent; border-color: transparent; color: var(
   box-shadow: inset 0 0 0 1px #7a2018;
 }
 .iso-tile.mark-blast {
-  background: #ff1e1e;
-  box-shadow: inset 0 0 0 2px #fff;
-  filter: drop-shadow(0 0 6px #ff2a2a);
+  background: #ff1a1a;
+  box-shadow: inset 0 0 0 3px #fff;
+  filter: drop-shadow(0 0 10px #ff2020);
+  animation: pulse 0.8s ease-in-out infinite;
 }
+@keyframes pulse { 50% { filter: drop-shadow(0 0 16px #ff4040); } }
 .iso-tile.mark-heal {
   background: linear-gradient(180deg, #ffe08a, #c48a12 72%);
   filter: drop-shadow(0 0 10px #ffd15a);
@@ -395,14 +397,16 @@ button.textish { background: transparent; border-color: transparent; color: var(
 .iso-sprite {
   position: absolute;
   left: 50%;
-  bottom: -4px;
-  height: 46px;
+  bottom: -3px;
+  height: 48px;
   width: auto;
-  max-width: 40px;
+  max-width: none;
   transform: translateX(-50%);
   pointer-events: none;
-  filter: drop-shadow(0 6px 2px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 5px 2px rgba(0, 0, 0, 0.4));
 }
+.iso-unit.team-a .iso-sprite { filter: drop-shadow(0 0 3px rgba(61, 91, 255, 0.55)) drop-shadow(0 5px 2px rgba(0,0,0,.4)); }
+.iso-unit.team-b .iso-sprite { filter: drop-shadow(0 0 3px rgba(225, 6, 0, 0.5)) drop-shadow(0 5px 2px rgba(0,0,0,.4)); }
 .iso-unit.team-a .iso-ring { color: #3d5bff; border-color: #3d5bff; }
 .iso-unit.team-b .iso-ring { color: #e10600; border-color: #e10600; }
 .iso-unit.targeted .iso-ring { color: #ff2020; border-color: #ff2020; box-shadow: 0 0 12px #ff2020; }
@@ -730,6 +734,46 @@ button.textish { background: transparent; border-color: transparent; color: var(
 }
 .corner-controls button { padding: 4px 8px; font-size: 12px; background: rgba(12,14,18,0.72); }
 .room-banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9; background: rgba(0,0,0,0.55); padding: 4px 10px; border-radius: 999px; }
+.turn-strip {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: rgba(8, 10, 14, 0.72);
+  border-radius: 999px;
+}
+.turn-strip li { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; background: #1b140e; border: 1px solid transparent; }
+.turn-strip li.now { border-color: #f2c14e; }
+.turn-strip img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.thorn-tree { position: absolute; height: 42px; transform: translate(-50%, -78%); pointer-events: none; }
+.bubble-tile {
+  position: absolute;
+  width: 58px;
+  height: 29px;
+  pointer-events: none;
+  z-index: 6;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: rgba(70, 170, 255, 0.62);
+  box-shadow: inset 0 0 0 3px #e7f6ff;
+}
+.floater { font-size: 22px; font-weight: 700; color: #ff2a2a; }
+.floater.blocked { color: #fff; }
+.floater.heal { color: #b6ff6a; }
+.iso-unit.dying { animation: die 0.7s linear forwards; }
+.iso-unit.frozen .iso-sprite { filter: drop-shadow(0 0 6px #bfe8ff) saturate(0.4); }
+@keyframes die { to { opacity: 0; translate: 0 12px; filter: grayscale(1); } }
+.battle-screen.shake { animation: shake 0.28s linear; }
+@keyframes shake {
+  25% { translate: -4px 2px; }
+  50% { translate: 4px -2px; }
+  75% { translate: -2px 1px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .floater, .flash, .tile.shroud-enemy, .tile.shroud-both { animation: none; }

@@ -10,6 +10,7 @@ export function LobbyScreen({
   matches,
   chat,
   joinError,
+  offline = false,
   onGuide,
   onQuick,
   onSolo,
@@ -24,6 +25,7 @@ export function LobbyScreen({
   matches: LobbyMatch[]
   chat: ChatLine[]
   joinError: string
+  offline?: boolean
   onGuide: () => void
   onQuick: () => void
   onSolo: () => void
@@ -55,12 +57,14 @@ export function LobbyScreen({
           <h2>Play</h2>
           <button type="button" className="primary" data-testid="quick-play" onClick={onQuick}>Quick Play vs AI</button>
           <button type="button" data-testid="play-ai" onClick={onSolo}>Custom Setup vs AI</button>
-          <button type="button" data-testid="create-match" onClick={onCreate}>Create Online Match</button>
+          {!offline && <button type="button" data-testid="create-match" onClick={onCreate}>Create Online Match</button>}
           <button type="button" data-testid="play-hotseat" onClick={onHotseat}>Local 2-Player</button>
-          <div className="row-buttons">
-            <input data-testid="room-code-input" placeholder="Room code" value={code} onChange={(event) => setCode(event.target.value)} />
-            <button type="button" data-testid="join-code" onClick={() => onJoin(code)}>Join Match</button>
-          </div>
+          {!offline && (
+            <div className="row-buttons">
+              <input data-testid="room-code-input" placeholder="Room code" value={code} onChange={(event) => setCode(event.target.value)} />
+              <button type="button" data-testid="join-code" onClick={() => onJoin(code)}>Join Match</button>
+            </div>
+          )}
           {joinError && <p className="note warn" data-testid="join-error">{joinError}</p>}
         </section>
         <section className="plate">

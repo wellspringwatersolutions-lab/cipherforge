@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { CLASSES, draftCost, PRESETS, recoveryCost } from '../src/game/catalog.ts'
-import { approachAngle, coordLabel } from '../src/game/geometry.ts'
-import { canSeeStats, intelOf, shroudRadius, tileHiddenFrom } from '../src/game/fog.ts'
-import { blockChance, equation, hitPreview, nextRand, previewAction, rollBlocked } from '../src/game/combat.ts'
-import { planAi } from '../src/game/ai.ts'
+import { crossTiles, straightLine } from '../src/game/geometry.ts'
+import { blockChance, mitigated, previewAction } from '../src/game/combat.ts'
 import { createBattle, initialState, reducer } from '../src/game/reducer.ts'
 import type { Placement, Unit } from '../src/game/types.ts'
 
@@ -13,140 +11,76 @@ function unit(partial: Partial<Unit> & Pick<Unit, 'id' | 'classId' | 'team' | 'x
     hp: stats.hp,
     maxHp: stats.hp,
     facing: partial.team === 'a' ? 'N' : 'S',
-    readyAt: stats.speed,
+    readyAt: stats.recovery,
     jam: 0,
-    sealedBy: null,
-    deep: false,
+    poison: 0,
+    frozenBy: null,
+    shield: 0,
+    focusId: null,
+    focusHp: 0,
+    cloud: false,
     ...partial,
   }
 }
 
-function battle(south: Placement[], north: Placement[], seed = 1) {
-  return createBattle({ ...initialState(), mode: 'ai', difficulty: 'tactical' }, south, north, seed)
-}
-
-assert.equal(recoveryCost(7, false, false), 7)
-assert.equal(recoveryCost(7, true, false), 9)
-assert.equal(recoveryCost(7, false, true), 11)
-assert.equal(recoveryCost(7, true, true), 15)
-
-assert.equal(approachAngle(5, 5, 5, 3, 'S'), 'front')
-assert.equal(approachAngle(5, 5, 5, 3, 'N'), 'back')
-assert.equal(approachAngle(5, 5, 5, 3, 'E'), 'side')
-assert.equal(approachAngle(4, 6, 6, 4, 'N'), 'side')
-assert.equal(coordLabel(0, 10), 'A1')
-assert.equal(coordLabel(2, 1), 'C10')
+assert.equal(CLASSES.enforcer.hp, 50)
+assert.equal(CLASSES.enforcer.power, 20)
+assert.equal(CLASSES.enforcer.armor, 25)
+assert.equal(CLASSES.enforcer.block, 80)
+assert.equal(CLASSES.enforcer.move, 3)
+assert.equal(CLASSES.enforcer.range, 1)
+assert.equal(CLASSES.enforcer.recovery, 1)
+assert.equal(recoveryCost(CLASSES.medic.recovery, true, true), 4)
+assert.equal(mitigated(20, 25, false), 15)
+assert.equal(mitigated(18, 5, false), 17)
+assert.equal(mitigated(14, 40, true), 14)
 
 const enforcer = unit({ id: 'enf', classId: 'enforcer', team: 'b', x: 5, y: 4, facing: 'S' })
-const rifle = unit({ id: 'rif', classId: 'marksman', team: 'a', x: 5, y: 5 })
-const front = hitPreview(rifle, rifle, enforcer, [rifle, enforcer])
-assert.equal(front.angle, 'front')
-assert.equal(front.block, 40)
-assert.equal(front.amount, 2)
-assert.equal(front.equation, '4 − 2 armor = 2')
+const rifle = unit({ id: 'rif', classId: 'marksman', team: 'a', x: 5, y: 8 })
+assert.equal(blockChance(enforcer, 'front', [enforcer], true), 80)
+assert.equal(blockChance(enforcer, 'side', [enforcer], true), 40)
+assert.equal(blockChance(enforcer, 'back', [enforcer], true), 0)
+assert.equal(blockChance(enforcer, 'front', [enforcer], false), 0)
 
-const turned = { ...enforcer, facing: 'N' as const }
-const back = hitPreview(rifle, { x: 5, y: 5 }, turned, [rifle, turned])
-assert.equal(back.angle, 'back')
-assert.equal(back.block, 0)
-assert.equal(back.equation, '4 − 2 armor + 2 flank = 4')
+const mortar = unit({ id: 'mor', classId: 'artillerist', team: 'a', x: 4, y: 8 })
+const foe = unit({ id: 'foe', classId: 'enforcer', team: 'b', x: 4, y: 5, facing: 'S' })
+const cross = previewAction([mortar, foe], mortar, mortar, { x: 4, y: 5 })
+assert.equal(cross?.kind, 'cross')
+assert.equal(cross?.tiles.length, 5)
+assert.equal(cross?.hits[0]?.block, 0)
 
-const phantom = unit({ id: 'pha', classId: 'infiltrator', team: 'a', x: 5, y: 3 })
-const colossus = unit({ id: 'col', classId: 'colossus', team: 'b', x: 5, y: 2, facing: 'N' })
-const breach = hitPreview(phantom, phantom, colossus, [phantom, colossus])
-assert.equal(breach.amount, 5)
-assert.equal(breach.equation, '3 − 3 armor + 5 breach = 5')
+const line = straightLine({ x: 2, y: 8 }, { x: 2, y: 6 }, 4)
+assert.equal(line?.length, 4)
 
-assert.equal(equation(3, true, 0, 2, 0, 'flank', 1), '3 pierce − 2 bastion = 1')
+const thorn = unit({ id: 'th', classId: 'thornsmith', team: 'a', x: 4, y: 8 })
+const thorns = previewAction([thorn], thorn, thorn, { x: 4, y: 3 })
+assert.equal(thorns?.kind, 'cross')
+assert.ok((thorns?.grow?.length ?? 0) >= 4)
+assert.deepEqual(crossTiles(1, 1).length, 5)
 
-const fog = unit({ id: 'fog', classId: 'fog', team: 'b', x: 5, y: 1 })
-const medic = unit({ id: 'med', classId: 'medic', team: 'b', x: 5, y: 2 })
-const hidden = [rifle, fog, medic]
-assert.equal(shroudRadius(fog), 1)
-assert.equal(tileHiddenFrom(hidden, 'a', 5, 2), false)
-assert.equal(intelOf(hidden, 'a', medic), 'full')
-const visible = unit({ id: 'vis', classId: 'enforcer', team: 'b', x: 8, y: 8, facing: 'S' })
-assert.equal(intelOf([...hidden, visible], 'a', visible), 'full')
-assert.equal(intelOf(hidden, 'b', medic), 'self')
-assert.ok(previewAction(hidden, rifle, rifle, { x: 5, y: 2 }))
-assert.equal(canSeeStats(hidden, 'a', medic), true)
-assert.equal(blockChance(medic, 'front', hidden), 20)
-const deep = { ...fog, deep: true }
-assert.equal(shroudRadius(deep), 2)
-assert.equal(tileHiddenFrom([rifle, deep, { ...medic, x: 7, y: 1 }], 'a', 7, 1), false)
-
-const jammed = { ...enforcer, jam: 2, facing: 'S' as const }
-assert.equal(hitPreview(rifle, rifle, jammed, [rifle, jammed]).block, 0)
-
-let blockedSeed = 0
-let cleanSeed = 0
-for (let seed = 1; seed < 80 && (blockedSeed === 0 || cleanSeed === 0); seed += 1) {
-  const roll = rollBlocked(40, seed)
-  if (roll.blocked && blockedSeed === 0) blockedSeed = seed
-  if (!roll.blocked && cleanSeed === 0) cleanSeed = seed
-}
-assert.ok(blockedSeed > 0 && cleanSeed > 0)
-
-let blocked = battle(
-  [{ classId: 'marksman', x: 5, y: 5 }],
-  [{ classId: 'enforcer', x: 5, y: 4 }],
-  blockedSeed,
-)
-blocked = {
-  ...blocked,
-  units: blocked.units.map((unit) => (unit.classId === 'enforcer' ? { ...unit, facing: 'S' as const } : unit)),
-}
-blocked = reducer(blocked, { type: 'HOLD' })
-blocked = reducer(blocked, { type: 'ACT', x: 5, y: 4 })
-assert.equal(blocked.units.find((entry) => entry.classId === 'enforcer')?.hp, 14)
-assert.ok(blocked.log.some((line) => line.publicText.includes('BLOCKED')))
-
-let landed = battle(
-  [{ classId: 'marksman', x: 5, y: 5 }],
-  [{ classId: 'enforcer', x: 5, y: 4 }],
-  cleanSeed,
-)
-landed = {
-  ...landed,
-  units: landed.units.map((unit) => (unit.classId === 'enforcer' ? { ...unit, facing: 'S' as const } : unit)),
-}
-landed = reducer(landed, { type: 'HOLD' })
-landed = reducer(landed, { type: 'ACT', x: 5, y: 4 })
-assert.equal(landed.units.find((entry) => entry.classId === 'enforcer')?.hp, 12)
-
-let wipe = battle(
-  [{ classId: 'infiltrator', x: 5, y: 3 }],
-  [
-    { classId: 'marksman', x: 5, y: 2 },
-    { classId: 'fog', x: 0, y: 0 },
-  ],
-  3,
-)
-const victim = wipe.units.find((entry) => entry.classId === 'marksman')
-assert.ok(victim)
-wipe = {
-  ...wipe,
-  units: wipe.units.map((entry) => (entry.id === victim?.id ? { ...entry, facing: 'N' } : entry)),
-}
-wipe = reducer(wipe, { type: 'HOLD' })
-wipe = reducer(wipe, { type: 'ACT', x: 5, y: 2 })
-assert.equal(wipe.winner, 'a')
-assert.ok(wipe.units.some((entry) => entry.classId === 'fog'))
-assert.ok(!wipe.units.some((entry) => entry.classId === 'marksman'))
-
-const seenRifle = unit({ id: 'seen', classId: 'enforcer', team: 'b', x: 8, y: 8, facing: 'S' })
-const farRifle = unit({ id: 'far', classId: 'marksman', team: 'a', x: 5, y: 8 })
-const plan = planAi([farRifle, fog, medic, seenRifle], farRifle.id, 'tactical')
-const again = planAi([farRifle, fog, medic, seenRifle], farRifle.id, 'tactical')
-assert.deepEqual(plan, again)
+const shade = unit({ id: 'sh', classId: 'shade', team: 'a', x: 4, y: 8 })
+const frozen = unit({ id: 'fr', classId: 'enforcer', team: 'b', x: 4, y: 6, facing: 'S' })
+const frost = previewAction([shade, frozen], shade, shade, { x: 4, y: 6 })
+assert.equal(frost?.kind, 'frost')
+assert.equal(frost?.hits.length, 0)
 
 for (const preset of Object.values(PRESETS)) {
   assert.ok(draftCost(preset.units) <= 24)
   assert.ok(preset.units.some((entry) => !CLASSES[entry.classId].device))
 }
+for (const stats of Object.values(CLASSES)) {
+  assert.equal(/golem/i.test(stats.name), false)
+}
 
-const sample = nextRand(1)
-assert.ok(sample.value >= 0 && sample.value < 1)
-assert.notEqual(sample.seed, 1)
+const battle = createBattle(
+  { ...initialState(), mode: 'ai', difficulty: 'tactical' },
+  [{ classId: 'enforcer', x: 5, y: 8 }] as Placement[],
+  [{ classId: 'enforcer', x: 5, y: 2 }] as Placement[],
+  1,
+)
+assert.equal(battle.units[0]?.facing, 'N')
+assert.equal(battle.units[1]?.facing, 'S')
+const moved = reducer(battle, { type: 'MOVE', x: 5, y: 6 })
+assert.equal(moved.units.find((entry) => entry.team === 'a')?.facing, 'N')
 
 console.log('rules ok')

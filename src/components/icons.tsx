@@ -1,7 +1,8 @@
+import { portraitUrl } from '../game/sprites'
 import type { ClassId } from '../game/types'
 
 function spriteSrc(id: ClassId): string {
-  return `/sprites/${id}.png`
+  return portraitUrl(id)
 }
 
 export function UnitPortrait({ id, className }: { id: ClassId; className?: string }) {

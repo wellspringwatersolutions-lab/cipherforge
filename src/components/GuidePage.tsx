@@ -24,7 +24,7 @@ export function GuidePage({ onBack }: { onBack: () => void }) {
         </section>
         <section>
           <h2>Fog</h2>
-          <p>A Fog Bastion is a visible node. Every allied unit on an adjacent tile gains +20 block. It never hides units, and it never walks.</p>
+          <p>A Fog Bastion never hides units. Adjacent allies gain +20 block, and its steam cloud cuts enemy range by 1. Only physical attacks can be blocked, and only from the front or side.</p>
         </section>
         <section>
           <h2>Moving units</h2>

@@ -68,6 +68,57 @@ export function dirToward(from: Tile, to: Tile): Dir {
   return dy >= 0 ? 'S' : 'N'
 }
 
+export function straightLine(from: Tile, toward: Tile, length: number): Tile[] | null {
+  const dx = Math.sign(toward.x - from.x)
+  const dy = Math.sign(toward.y - from.y)
+  if ((dx !== 0 && dy !== 0) || (dx === 0 && dy === 0)) return null
+  const tiles: Tile[] = []
+  for (let step = 1; step <= length; step += 1) {
+    const tile = { x: from.x + dx * step, y: from.y + dy * step }
+    if (!playable(tile.x, tile.y)) break
+    tiles.push(tile)
+  }
+  return tiles.length > 0 ? tiles : null
+}
+
+export function losClear(from: Tile, to: Tile, blocked: Set<string>): boolean {
+  let x0 = from.x
+  let y0 = from.y
+  const dx = Math.abs(to.x - x0)
+  const dy = Math.abs(to.y - y0)
+  const sx = x0 < to.x ? 1 : -1
+  const sy = y0 < to.y ? 1 : -1
+  let err = dx - dy
+  while (x0 !== to.x || y0 !== to.y) {
+    const doubled = 2 * err
+    if (doubled > -dy) {
+      err -= dy
+      x0 += sx
+    }
+    if (doubled < dx) {
+      err += dx
+      y0 += sy
+    }
+    if (x0 === to.x && y0 === to.y) return true
+    if (blocked.has(`${x0},${y0}`)) return false
+  }
+  return true
+}
+
+export function twoByTwo(anchor: Tile): Tile[] {
+  let x = anchor.x
+  let y = anchor.y
+  if (x + 1 > 10 || !playable(x + 1, y)) x = Math.max(0, x - 1)
+  if (y + 1 > 10 || !playable(x, y + 1)) y = Math.max(0, y - 1)
+  const tiles: Tile[] = []
+  for (let dy = 0; dy < 2; dy += 1) {
+    for (let dx = 0; dx < 2; dx += 1) {
+      if (playable(x + dx, y + dy)) tiles.push({ x: x + dx, y: y + dy })
+    }
+  }
+  return tiles
+}
+
 export function lineTiles(from: Tile, to: Tile): Tile[] {
   const dx = Math.sign(to.x - from.x)
   const dy = Math.sign(to.y - from.y)

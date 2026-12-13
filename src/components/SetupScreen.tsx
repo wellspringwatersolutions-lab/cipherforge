@@ -31,10 +31,14 @@ function asUnit(placement: Placement, team: TeamId, index: number): Unit {
     hp: stats.hp,
     maxHp: stats.hp,
     facing: team === 'a' ? 'N' : 'S',
-    readyAt: stats.speed,
+    readyAt: stats.recovery,
     jam: 0,
-    sealedBy: null,
-    deep: false,
+    poison: 0,
+    frozenBy: null,
+    shield: 0,
+    focusId: null,
+    focusHp: 0,
+    cloud: false,
   }
 }
 
@@ -195,8 +199,9 @@ export function SetupScreen({
                 <span>
                   <b>{stats.name}</b>
                   <small>
-                    {stats.cost} pts · HP {stats.hp} · mv {stats.move} · rng {stats.range}
-                    {stats.device ? ' · device' : ''}
+                    {stats.cost} pts · HP {stats.hp} · Pwr {stats.power} · Arm {stats.armor}% · Blk {stats.block}% · Mv {stats.move} · Rng {stats.minRange === stats.range ? stats.range : `${stats.minRange}–${stats.range}`} · Rec {stats.recovery}
+                    <br />
+                    {stats.blurb}
                   </small>
                 </span>
               </button>
@@ -223,7 +228,7 @@ export function SetupScreen({
                 <span>
                   <b>{stats.name}</b>
                   <small>
-                    {stats.cost} pts · HP {stats.hp} · stays put
+                    {stats.cost} pts · HP {stats.hp} · Arm {stats.armor}% · Rec {stats.recovery} · {stats.blurb}
                   </small>
                 </span>
               </button>

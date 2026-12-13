@@ -1,18 +1,20 @@
 import { CLASSES, fragileClass, recoveryCost } from './catalog'
-import { previewAction } from './combat'
+import { blockerKeys, previewAction } from './combat'
 import { canSeeStats, shroudRadius, withPosition } from './fog'
 import { chebyshev, dirToward, manhattan, reachable } from './geometry'
 import type { Tile } from './geometry'
-import type { ActionPreview, AiBeat, Difficulty, Unit } from './types'
+import type { ActionPreview, AiBeat, Difficulty, Field, Unit } from './types'
 
-function blockers(units: Unit[], ignoreId: string): Set<string> {
-  return new Set(units.filter((unit) => unit.hp > 0 && unit.id !== ignoreId).map((unit) => `${unit.x},${unit.y}`))
+const EMPTY: Field = { trees: [], bubbles: [] }
+
+function blockers(units: Unit[], ignoreId: string, field: Field, floating: boolean): Set<string> {
+  return blockerKeys(units, field, ignoreId, floating)
 }
 
 function listTargets(actor: Unit, units: Unit[]): Tile[] {
   const stats = CLASSES[actor.classId]
-  if (stats.action === 'deepen') return []
-  if (stats.action === 'mortar') {
+  if (stats.action === 'cloud') return [{ x: actor.x, y: actor.y }]
+  if (stats.action === 'cross' || stats.action === 'poison' || stats.action === 'shove') {
     const tiles: Tile[] = []
     for (let y = 0; y < 11; y += 1) {
       for (let x = 0; x < 11; x += 1) {
@@ -22,14 +24,14 @@ function listTargets(actor: Unit, units: Unit[]): Tile[] {
     }
     return tiles
   }
+  if (stats.action === 'shield') {
+    return units
+      .filter((unit) => unit.hp > 0 && unit.team === actor.team && unit.id !== actor.id && manhattan(actor, unit) <= stats.range)
+      .map((unit) => ({ x: unit.x, y: unit.y }))
+  }
   if (stats.action === 'heal') {
     return units
       .filter((unit) => unit.hp > 0 && unit.team === actor.team && manhattan(actor, unit) <= stats.range)
-      .map((unit) => ({ x: unit.x, y: unit.y }))
-  }
-  if (stats.action === 'seal') {
-    return units
-      .filter((unit) => unit.hp > 0 && unit.team === actor.team && unit.id !== actor.id && chebyshev(actor, unit) <= 2)
       .map((unit) => ({ x: unit.x, y: unit.y }))
   }
   return units
@@ -50,12 +52,11 @@ function scorePreview(preview: ActionPreview, attacker: Unit, units: Unit[], dif
     if (difficulty === 'tactical' && target && target.hp <= target.maxHp / 2) score += 2
     return score
   }
-  if (preview.kind === 'seal') {
-    const target = units.find((unit) => unit.id === preview.sealTargetId)
-    let score = difficulty === 'tactical' ? 3.2 : 1.6
-    if (target && fragileClass(target.classId)) score += 1.5
-    return score
-  }
+  if (preview.kind === 'shield') return difficulty === 'tactical' ? 5 : 3
+  if (preview.kind === 'frost') return difficulty === 'tactical' ? 9 : 6
+  if (preview.kind === 'bubble') return 3
+  if (preview.kind === 'poison') return difficulty === 'tactical' ? 7 : 4
+  if (preview.kind === 'cloud') return 2
   let score = 0
   let enemies = 0
   for (const hit of preview.hits) {
@@ -79,7 +80,7 @@ function scorePreview(preview: ActionPreview, attacker: Unit, units: Unit[], dif
     if (difficulty === 'tactical' && target.classId === 'fog') score += 3
     if (difficulty === 'tactical' && target.classId === 'bastion') score += 1.5
   }
-  if (difficulty === 'tactical' && preview.kind === 'mortar' && enemies >= 2) score += (enemies - 1) * 2
+  if (difficulty === 'tactical' && (preview.kind === 'cross' || preview.kind === 'line') && enemies >= 2) score += (enemies - 1) * 2
   return score
 }
 
@@ -164,12 +165,12 @@ function better(next: Candidate, current: Candidate | null): boolean {
   return next.key < current.key
 }
 
-export function planAi(units: Unit[], activeId: string, difficulty: Difficulty): AiBeat[] {
+export function planAi(units: Unit[], activeId: string, difficulty: Difficulty, field: Field = EMPTY): AiBeat[] {
   const unit = units.find((entry) => entry.id === activeId && entry.hp > 0)
   if (!unit) return [{ kind: 'skip' }, { kind: 'face', dir: 'N' }]
   const stats = CLASSES[unit.classId]
   const stay = { x: unit.x, y: unit.y }
-  const destinations = stats.move > 0 ? [stay, ...reachable(stay, stats.move, blockers(units, unit.id))] : [stay]
+  const destinations = stats.move > 0 ? [stay, ...reachable(stay, stats.move, blockers(units, unit.id, field, stats.float))] : [stay]
   let best: Candidate | null = null
 
   for (const dest of destinations) {
@@ -178,13 +179,13 @@ export function planAi(units: Unit[], activeId: string, difficulty: Difficulty):
     const actor = placed.find((entry) => entry.id === unit.id)
     if (!actor) continue
     const options: { kind: 'act' | 'skip' | 'deepen'; preview: ActionPreview | null; x?: number; y?: number }[] = []
-    if (stats.action === 'deepen') {
+    if (stats.action === 'cloud') {
       options.push({ kind: 'deepen', preview: null })
       options.push({ kind: 'skip', preview: null })
     } else {
       options.push({ kind: 'skip', preview: null })
       for (const target of listTargets(actor, placed)) {
-        const preview = previewAction(placed, actor, dest, target)
+        const preview = previewAction(placed, actor, dest, target, field)
         if (preview) options.push({ kind: 'act', preview, x: target.x, y: target.y })
       }
     }
@@ -195,7 +196,7 @@ export function planAi(units: Unit[], activeId: string, difficulty: Difficulty):
       if (option.kind === 'deepen') score += deepenScore(actor, placed, difficulty)
       else if (option.preview) score += scorePreview(option.preview, actor, placed, difficulty)
       else score += 0.05
-      const recovery = recoveryCost(stats.speed, moved, acted)
+      const recovery = recoveryCost(stats.recovery, moved, acted)
       const beats: AiBeat[] = []
       if (stats.move > 0) {
         beats.push(moved ? { kind: 'move', x: dest.x, y: dest.y } : { kind: 'hold' })

@@ -1,0 +1,159 @@
+{
+ "frames": {
+  "censer-ne": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  },
+  "censer-nw": {
+   "frame": {
+    "x": 256,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  },
+  "censer-se": {
+   "frame": {
+    "x": 512,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  },
+  "censer-sw": {
+   "frame": {
+    "x": 768,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  },
+  "censer-front": {
+   "frame": {
+    "x": 0,
+    "y": 320,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  },
+  "censer-back": {
+   "frame": {
+    "x": 256,
+    "y": 320,
+    "w": 256,
+    "h": 320
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 320
+   },
+   "sourceSize": {
+    "w": 256,
+    "h": 320
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.9375
+   }
+  }
+ },
+ "meta": {
+  "app": "cipherforge-art-pack",
+  "version": "1.0",
+  "image": "censer.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 1024,
+   "h": 1024
+  },
+  "scale": "1"
+ }
+}

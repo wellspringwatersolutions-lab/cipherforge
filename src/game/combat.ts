@@ -1,204 +1,288 @@
 import { CLASSES } from './catalog'
-import { approachAngle, chebyshev, crossTiles, lineTiles, manhattan } from './geometry'
+import { approachAngle, chebyshev, crossTiles, losClear, manhattan, straightLine, twoByTwo } from './geometry'
 import type { Tile } from './geometry'
 import { canSeeStats, withPosition } from './fog'
-import type { ActionPreview, Angle, HitPreview, TeamId, Unit } from './types'
+import type { ActionPreview, Angle, Field, HitPreview, TeamId, Unit } from './types'
 
-export function blockChance(target: Unit, angle: Angle, units: Unit[] = []): number {
-  if (angle === 'back' || target.jam > 0) return 0
+const EMPTY_FIELD: Field = { trees: [], bubbles: [] }
+
+export function blockChance(target: Unit, angle: Angle, units: Unit[] = [], blockable = true): number {
+  if (!blockable || angle === 'back' || target.jam > 0) return 0
   const fog = units.some(
     (unit) => unit.hp > 0 && unit.id !== target.id && unit.team === target.team && unit.classId === 'fog' && chebyshev(unit, target) <= 1,
   )
   const front = CLASSES[target.classId].block + (fog ? 20 : 0)
   if (front <= 0) return 0
   const chance = angle === 'front' ? front : front / 2
-  return Math.min(80, chance)
+  return Math.min(95, Math.round(chance))
 }
 
-export function bastionReduction(target: Unit, units: Unit[]): number {
-  let amount = 0
-  for (const unit of units) {
-    if (unit.hp <= 0 || unit.team !== target.team || unit.id === target.id) continue
-    if (unit.classId === 'bastion' && chebyshev(unit, target) <= 2) amount += 2
-  }
-  if (target.sealedBy) {
-    const source = units.find((unit) => unit.id === target.sealedBy && unit.hp > 0 && unit.classId === 'bastion')
-    if (source) amount += 2
-  }
-  return Math.min(6, amount)
+export function mitigated(power: number, armor: number, ignoreArmor: boolean): number {
+  const scaled = Math.max(0, Math.round(power))
+  if (ignoreArmor) return scaled
+  return Math.max(0, Math.round((scaled * (100 - armor)) / 100))
 }
 
-export function equation(
-  power: number,
-  pierce: boolean,
-  armor: number,
-  reduct: number,
-  flank: number,
-  flankWord: string,
-  amount: number,
-): string {
-  const parts = [pierce ? `${power} pierce` : `${power}`]
-  if (!pierce) parts.push(`− ${armor} armor`)
-  if (flank > 0) parts.push(`+ ${flank} ${flankWord}`)
-  if (reduct > 0) parts.push(`− ${reduct} bastion`)
-  parts.push(`= ${amount}`)
-  return parts.join(' ')
-}
-
-export function hitPreview(attacker: Unit, from: Tile, target: Unit, units: Unit[]): HitPreview {
-  const stats = CLASSES[attacker.classId]
-  const angle = approachAngle(from.x, from.y, target.x, target.y, target.facing)
-  const block = blockChance(target, angle, units)
-  const reduct = bastionReduction(target, units)
-  const flank = angle === 'back' ? stats.backBonus : 0
-  const armor = stats.pierce ? 0 : CLASSES[target.classId].armor
-  const amount = Math.max(0, stats.power - armor - reduct + flank)
-  const flankWord = attacker.classId === 'infiltrator' ? 'breach' : 'flank'
-  return {
-    targetId: target.id,
-    x: target.x,
-    y: target.y,
-    angle,
-    block,
-    amount,
-    equation: equation(stats.power, stats.pierce, armor, reduct, flank, flankWord, amount),
-    lethal: amount >= target.hp,
-  }
+export function equation(power: number, armor: number, amount: number, ignoreArmor: boolean): string {
+  if (ignoreArmor) return `${power} ignores armor = ${amount}`
+  return `${power} − ${armor}% armor = ${amount}`
 }
 
 function occupant(units: Unit[], tile: Tile): Unit | undefined {
   return units.find((unit) => unit.hp > 0 && unit.x === tile.x && unit.y === tile.y)
 }
 
-function strikePreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
-  const stats = CLASSES[attacker.classId]
-  const target = occupant(units, tile)
-  if (!target || target.team === attacker.team) return null
-  const distance = manhattan(from, target)
-  if (distance < stats.minRange || distance > stats.range) return null
-  if (!canSeeStats(units, attacker.team, target)) return null
-  const hit = hitPreview(attacker, from, target, units)
-  const jamLine = stats.jamOnHit ? 'On a connecting hit: Jam for 2 cycles (block 0, then 2 corrosion at each of those cycles).' : ''
-  return {
-    kind: 'strike',
-    title: CLASSES[target.classId].name,
-    lines: [
-      `${hit.angle.toUpperCase()} · block ${hit.block}%`,
-      hit.equation,
-      hit.block > 0 ? 'A successful block negates the hit.' : 'No block on this angle.',
-      jamLine,
-    ].filter((line) => line.length > 0),
-    hits: [hit],
-    tiles: [tile],
-  }
+function steamed(unit: Unit, units: Unit[]): boolean {
+  return units.some(
+    (fog) => fog.hp > 0 && fog.classId === 'fog' && fog.cloud && fog.team !== unit.team && chebyshev(fog, unit) <= 2,
+  )
 }
 
-function lancePreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
-  const stats = CLASSES[attacker.classId]
-  const distance = manhattan(from, tile)
-  if (distance < stats.minRange || distance > stats.range) return null
-  const center = occupant(units, tile)
-  if (!center || center.team === attacker.team || !canSeeStats(units, attacker.team, center)) return null
-  const tiles = lineTiles(from, tile)
-  const hits: HitPreview[] = []
-  for (const spot of tiles) {
-    const unit = occupant(units, spot)
-    if (!unit || unit.id === attacker.id) continue
-    hits.push(hitPreview(attacker, from, unit, units))
-  }
-  return {
-    kind: 'lance',
-    title: 'Cipher line',
-    lines: hits.map((hit) => {
-      const unit = units.find((entry) => entry.id === hit.targetId)
-      const name = unit ? CLASSES[unit.classId].short : 'UNIT'
-      return `${name} · ${hit.angle.toUpperCase()} · block ${hit.block}% · ${hit.equation}`
-    }),
-    hits,
-    tiles,
-  }
+export function attackRange(unit: Unit, units: Unit[]): { min: number; max: number } {
+  const stats = CLASSES[unit.classId]
+  const max = steamed(unit, units) ? Math.max(0, stats.range - 1) : stats.range
+  return { min: stats.minRange, max }
 }
 
-function mortarPreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
-  const stats = CLASSES[attacker.classId]
-  const distance = manhattan(from, tile)
-  if (distance < stats.minRange || distance > stats.range) return null
-  const center = occupant(units, tile)
-  if (center && center.team !== attacker.team && !canSeeStats(units, attacker.team, center)) return null
-  const tiles = crossTiles(tile.x, tile.y)
-  const hits: HitPreview[] = []
-  for (const spot of tiles) {
-    const unit = occupant(units, spot)
-    if (!unit) continue
-    if (unit.team !== attacker.team && !canSeeStats(units, attacker.team, unit)) continue
-    hits.push(hitPreview(attacker, from, unit, units))
+function warded(target: Tile, attacker: Tile, field: Field): boolean {
+  return field.bubbles.some(
+    (bubble) =>
+      bubble.tiles.some((tile) => tile.x === target.x && tile.y === target.y) &&
+      !bubble.tiles.some((tile) => tile.x === attacker.x && tile.y === attacker.y),
+  )
+}
+
+function sightBlocked(units: Unit[], field: Field, ignoreId: string): Set<string> {
+  const blocked = new Set<string>()
+  for (const unit of units) {
+    if (unit.hp > 0 && unit.id !== ignoreId) blocked.add(`${unit.x},${unit.y}`)
   }
-  const lines = hits.map((hit) => {
-    const unit = units.find((entry) => entry.id === hit.targetId)
-    const name = unit ? CLASSES[unit.classId].short : 'UNIT'
-    const side = unit && unit.team === attacker.team ? 'ALLY' : 'ENEMY'
-    return `${name} ${side} · ${hit.angle.toUpperCase()} · block ${hit.block}% · ${hit.equation}`
+  for (const tree of field.trees) {
+    if (tree.hp > 0) blocked.add(`${tree.x},${tree.y}`)
+  }
+  return blocked
+}
+
+export function blockerKeys(units: Unit[], field: Field, ignoreId: string, floating: boolean): Set<string> {
+  const blocked = new Set<string>()
+  for (const unit of units) {
+    if (unit.hp > 0 && unit.id !== ignoreId) blocked.add(`${unit.x},${unit.y}`)
+  }
+  if (!floating) {
+    for (const tree of field.trees) {
+      if (tree.hp > 0) blocked.add(`${tree.x},${tree.y}`)
+    }
+  }
+  return blocked
+}
+
+function pushHit(
+  hits: HitPreview[],
+  _attacker: Unit,
+  from: Tile,
+  target: Unit,
+  units: Unit[],
+  power: number,
+  unblockable: boolean,
+  ignoreArmor: boolean,
+  backRate: number,
+): void {
+  if (warded(target, from, { trees: [], bubbles: [] })) return
+  const angle = approachAngle(from.x, from.y, target.x, target.y, target.facing)
+  const bonus = angle === 'back' ? power * backRate : 0
+  const amount = mitigated(power + bonus, CLASSES[target.classId].armor, ignoreArmor)
+  const block = blockChance(target, angle, units, !unblockable)
+  hits.push({
+    targetId: target.id,
+    x: target.x,
+    y: target.y,
+    angle,
+    block,
+    amount,
+    equation: equation(Math.round(power + bonus), CLASSES[target.classId].armor, amount, ignoreArmor),
+    lethal: amount >= target.hp + target.shield,
   })
-  if (lines.length === 0) lines.push('No visible unit in the cross. Shrouded contacts are not struck.')
-  return {
-    kind: 'mortar',
-    title: 'Canister cross',
-    lines,
-    hits,
-    tiles,
-  }
 }
 
-function healPreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
-  const stats = CLASSES[attacker.classId]
-  const target = occupant(units, tile)
-  if (!target || target.team !== attacker.team) return null
-  if (manhattan(from, target) > stats.range) return null
-  const amount = Math.min(stats.heal, target.maxHp - target.hp)
-  const lines = [`Restore ${amount} (${target.hp} → ${target.hp + amount})`]
-  if (target.jam > 0) lines.push('Purge Jam.')
-  if (amount === 0 && target.jam === 0) lines.push('Already at full plate and clean.')
-  return {
-    kind: 'heal',
-    title: CLASSES[target.classId].name,
-    lines,
-    hits: [],
-    tiles: [tile],
-    healTargetId: target.id,
-    healAmount: amount,
-    purge: target.jam > 0,
+function hitsOnTiles(
+  tiles: Tile[],
+  attacker: Unit,
+  from: Tile,
+  units: Unit[],
+  field: Field,
+  power: number,
+  unblockable: boolean,
+  ignoreArmor: boolean,
+  includeAllies: boolean,
+): HitPreview[] {
+  const hits: HitPreview[] = []
+  for (const tile of tiles) {
+    if (warded(tile, from, field)) continue
+    const unit = occupant(units, tile)
+    if (unit && unit.id !== attacker.id && (includeAllies || unit.team !== attacker.team)) {
+      pushHit(hits, attacker, from, unit, units, power, unblockable, ignoreArmor, 0)
+    }
+    const tree = field.trees.find((entry) => entry.hp > 0 && entry.x === tile.x && entry.y === tile.y)
+    if (tree) {
+      hits.push({
+        targetId: `tree:${tree.id}`,
+        x: tree.x,
+        y: tree.y,
+        angle: 'front',
+        block: 0,
+        amount: power,
+        equation: `${power} thorns = ${power}`,
+        lethal: power >= tree.hp,
+      })
+    }
   }
+  return hits
 }
 
-function sealPreview(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
-  const target = occupant(units, tile)
-  if (!target || target.team !== attacker.team || target.id === attacker.id) return null
-  if (chebyshev(from, target) > 2) return null
-  return {
-    kind: 'seal',
-    title: CLASSES[target.classId].name,
-    lines: ['Seal: −2 more incoming damage.', 'Lasts until this bastion seals elsewhere or is scrapped.', 'Stacks with the aura, capped at 6.'],
-    hits: [],
-    tiles: [tile],
-    sealTargetId: target.id,
-  }
+function inDistance(from: Tile, tile: Tile, min: number, max: number): boolean {
+  const distance = manhattan(from, tile)
+  return distance >= min && distance <= max
 }
 
-export function previewAction(units: Unit[], attacker: Unit, from: Tile, tile: Tile): ActionPreview | null {
+export function previewAction(
+  units: Unit[],
+  attacker: Unit,
+  from: Tile,
+  tile: Tile,
+  field: Field = EMPTY_FIELD,
+): ActionPreview | null {
   const placed = withPosition(units, attacker.id, from)
   const actor = placed.find((unit) => unit.id === attacker.id)
   if (!actor) return null
   const stats = CLASSES[actor.classId]
-  if (stats.action === 'strike') return strikePreview(placed, actor, from, tile)
-  if (stats.action === 'lance') return lancePreview(placed, actor, from, tile)
-  if (stats.action === 'mortar') return mortarPreview(placed, actor, from, tile)
-  if (stats.action === 'heal') return healPreview(placed, actor, from, tile)
-  if (stats.action === 'seal') return sealPreview(placed, actor, from, tile)
-  return null
+  const span = attackRange(actor, placed)
+  if (stats.action === 'cloud') {
+    if (tile.x !== from.x || tile.y !== from.y) return null
+    const tiles = crossTiles(from.x, from.y).concat(
+      [-2, -1, 0, 1, 2].flatMap((dy) => [-2, -1, 0, 1, 2].map((dx) => ({ x: from.x + dx, y: from.y + dy }))),
+    )
+    const unique = tiles.filter((spot, index, list) => list.findIndex((entry) => entry.x === spot.x && entry.y === spot.y) === index)
+    return { kind: 'cloud', title: 'Steam Cloud', lines: ['Enemies in this 5×5 lose 1 range until your next turn.'], hits: [], tiles: unique.filter((spot) => spot.x >= 0 && spot.y >= 0 && spot.x < 11 && spot.y < 11) }
+  }
+  if (stats.action === 'heal') {
+    const target = occupant(placed, tile)
+    if (!target || target.team !== actor.team || !inDistance(from, target, 0, span.max)) return null
+    const amount = Math.min(stats.heal, target.maxHp - target.hp)
+    const lines = [`Restore ${amount} (${target.hp} → ${target.hp + amount})`, 'Cleanses poison, freeze, and jam.']
+    return { kind: 'heal', title: CLASSES[target.classId].name, lines, hits: [], tiles: [tile], healTargetId: target.id, healAmount: amount, purge: true }
+  }
+  if (stats.action === 'shield') {
+    const target = occupant(placed, tile)
+    if (!target || target.team !== actor.team || target.id === actor.id || !inDistance(from, target, 1, span.max)) return null
+    return {
+      kind: 'shield',
+      title: CLASSES[target.classId].name,
+      lines: ['Shield absorbs the next 20 damage.'],
+      hits: [],
+      tiles: [tile],
+      shieldTargetId: target.id,
+      shieldAmount: 20,
+    }
+  }
+  if (stats.action === 'frost') {
+    const target = occupant(placed, tile)
+    if (!target || target.team === actor.team || !inDistance(from, target, span.min, span.max)) return null
+    if (!canSeeStats(placed, actor.team, target)) return null
+    return {
+      kind: 'frost',
+      title: 'Frost Lock',
+      lines: [`Freeze ${CLASSES[target.classId].name}. No damage. They skip turns while you keep focus.`],
+      hits: [],
+      tiles: [tile],
+      frostTargetId: target.id,
+    }
+  }
+  if (stats.action === 'shove') {
+    const target = occupant(placed, tile)
+    if (target && target.team !== actor.team && manhattan(from, target) === 1 && !warded(target, from, field)) {
+      const hits: HitPreview[] = []
+      pushHit(hits, actor, from, target, placed, stats.power, false, false, 0)
+      return { kind: 'strike', title: 'Shove', lines: hits.map((hit) => `${hit.angle.toUpperCase()} · block ${hit.block}% · ${hit.equation}`), hits, tiles: [tile], knockback: 1 }
+    }
+    if (chebyshev(from, tile) !== 1 || (tile.x === from.x && tile.y === from.y)) return null
+    const bubbleTiles = twoByTwo(tile).filter((spot) => chebyshev(from, spot) <= 2 && !(spot.x === from.x && spot.y === from.y))
+    if (bubbleTiles.length < 3) return null
+    return { kind: 'bubble', title: 'Bulwark bubble', lines: ['2×2 bubble until your next turn. Outside attacks cannot hit inside.'], hits: [], tiles: bubbleTiles, bubbleTiles }
+  }
+  if (!inDistance(from, tile, span.min, span.max)) return null
+  if (stats.action === 'line') {
+    const line = straightLine(from, tile, stats.range)
+    if (!line || !line.some((spot) => spot.x === tile.x && spot.y === tile.y)) return null
+    const hits = hitsOnTiles(line, actor, from, placed, field, stats.power, true, false, false)
+    return {
+      kind: 'line',
+      title: 'Cipher line',
+      lines: hits.length ? hits.map((hit) => `${hit.equation} · Jam +1 wait`) : ['Empty line. Jam finds no one.'],
+      hits,
+      tiles: line,
+    }
+  }
+  if (stats.action === 'cross') {
+    const tiles = crossTiles(tile.x, tile.y)
+    const hits = hitsOnTiles(tiles, actor, from, placed, field, stats.power, true, false, true)
+    const grow = actor.classId === 'thornsmith'
+      ? tiles.filter((spot) => !occupant(placed, spot) && !field.trees.some((tree) => tree.hp > 0 && tree.x === spot.x && tree.y === spot.y))
+      : []
+    return {
+      kind: 'cross',
+      title: actor.classId === 'thornsmith' ? 'Thorn cross' : 'Mortar cross',
+      lines: hits.length ? hits.map((hit) => `${hit.angle.toUpperCase()} · unblockable · ${hit.equation}`) : ['No one stands in the cross.'],
+      hits,
+      tiles,
+      grow,
+    }
+  }
+  if (stats.action === 'poison') {
+    const tiles = twoByTwo(tile).filter((spot) => manhattan(from, spot) <= span.max + 1)
+    if (!tiles.some((spot) => spot.x === tile.x && spot.y === tile.y)) return null
+    return {
+      kind: 'poison',
+      title: 'Venom',
+      lines: ['8 poison damage per turn for 3 turns. Unblockable.'],
+      hits: [],
+      tiles,
+      poisonTurns: 3,
+      poisonDamage: 8,
+    }
+  }
+  if (stats.needsLos && !losClear(from, tile, sightBlocked(placed, field, actor.id))) return null
+  const target = occupant(placed, tile)
+  if (!target || target.team === actor.team) return null
+  if (warded(target, from, field)) return null
+  if (!canSeeStats(placed, actor.team, target)) return null
+  const power = stats.action === 'mason' && manhattan(from, target) > 1 ? stats.splash : stats.power
+  const hits: HitPreview[] = []
+  for (let strike = 0; strike < stats.strikes; strike += 1) {
+    pushHit(hits, actor, from, target, placed, power, stats.unblockable, stats.ignoreArmor, stats.backRate)
+  }
+  if (stats.splash > 0 && stats.action === 'strike') {
+    for (const other of placed) {
+      if (other.hp <= 0 || other.id === target.id || other.id === actor.id) continue
+      if (chebyshev(other, target) > 1) continue
+      if (warded(other, from, field)) continue
+      pushHit(hits, actor, from, other, placed, stats.splash, stats.unblockable, stats.ignoreArmor, 0)
+    }
+  }
+  const kind = stats.action === 'arc' ? 'arc' : stats.action === 'mason' && manhattan(from, target) > 1 ? 'boulder' : 'strike'
+  return {
+    kind,
+    title: CLASSES[target.classId].name,
+    lines: hits.map((hit) => `${hit.angle.toUpperCase()} · block ${hit.block}% · ${hit.equation}`),
+    hits,
+    tiles: stats.splash > 0 && stats.action === 'strike'
+      ? [{ x: target.x, y: target.y }, ...placed.filter((unit) => unit.hp > 0 && unit.id !== actor.id && chebyshev(unit, target) <= 1).map((unit) => ({ x: unit.x, y: unit.y }))]
+      : [tile],
+    knockback: stats.knockback,
+  }
 }
 
 export function shroudHint(): string {
-  return 'Shrouded contact. Step adjacent to spot facing, plate, and HP. You cannot target it yet.'
+  return 'Steam hangs here. Enemies inside lose a point of range.'
 }
 
 export function victor(units: Unit[]): TeamId | 'draw' | null {
@@ -227,9 +311,22 @@ export function rollBlocked(block: number, seed: number): { blocked: boolean; se
 export function attackVerb(classId: Unit['classId']): string {
   if (classId === 'marksman') return 'fires on'
   if (classId === 'cryptomancer') return 'lances'
-  if (classId === 'tesla') return 'arcs into'
+  if (classId === 'relay') return 'arcs into'
   if (classId === 'infiltrator') return 'breaches'
   if (classId === 'colossus') return 'slams'
   if (classId === 'enforcer') return 'strikes'
+  if (classId === 'thornsmith') return 'scourges'
+  if (classId === 'mason') return 'hammers'
+  if (classId === 'artillerist') return 'shells'
+  if (classId === 'censer') return 'censers'
+  if (classId === 'shade') return 'freezes'
   return 'engages'
+}
+
+export function breakFocus(units: Unit[], shadeId: string): Unit[] {
+  return units.map((unit) => {
+    if (unit.id === shadeId) return { ...unit, focusId: null, focusHp: 0 }
+    if (unit.frozenBy === shadeId) return { ...unit, frozenBy: null }
+    return unit
+  })
 }

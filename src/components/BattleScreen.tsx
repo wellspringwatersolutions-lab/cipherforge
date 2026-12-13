@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch } from 'react'
-import { CLASSES, COLORS } from '../game/catalog'
-import { previewAction } from '../game/combat'
+import { CLASSES, COLORS, compareTurn } from '../game/catalog'
+import { playSound, isMuted, loadMute, setMuted } from '../game/audio'
+import { spriteUrl } from '../game/sprites'
+import { blockerKeys, previewAction } from '../game/combat'
 import { intelOf, shroudRadius, tileHiddenFrom } from '../game/fog'
-import { disk, ISO_H, ISO_PAD, ISO_W, keyOf, pathTo, reachable } from '../game/geometry'
+import { dirToward, disk, ISO_H, ISO_PAD, ISO_W, keyOf, pathTo, reachable } from '../game/geometry'
 import type { Tile } from '../game/geometry'
 import { logText, viewingTeam } from '../game/reducer'
 import { GRID } from '../game/types'
-import type { Action, ClassId, Dir, GameState, TeamId } from '../game/types'
+import type { Action, ClassId, Dir, GameState, TeamId, Unit } from '../game/types'
 import { Board } from './Board'
 import type { DrawnUnit, TileMark } from './Board'
 import { UnitPortrait } from './icons'
@@ -70,8 +72,7 @@ export function BattleScreen({
     active && active.team === (seat ?? viewer) && state.aiQueue.length === 0 && state.phase !== 'handoff' && state.phase !== 'over',
   )
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
-  const [deepHover, setDeepHover] = useState(false)
-  const [facePreview, setFacePreview] = useState<Dir | null>(null)
+  const [deepHover] = useState(false)
   const [attackFx, setAttackFx] = useState<{ classId: ClassId; from: Tile; to: Tile } | null>(null)
   const [hitId, setHitId] = useState<string | null>(null)
   const [locked, setLocked] = useState<Tile | null>(null)
@@ -79,7 +80,10 @@ export function BattleScreen({
   const [walk, setWalk] = useState<{ id: string; path: Tile[]; step: number } | null>(null)
   const [boardScale, setBoardScale] = useState(1)
   const [chatDraft, setChatDraft] = useState('')
+  const [muted, setMute] = useState(false)
+  const [dying, setDying] = useState<Unit[]>([])
   const scored = useRef(false)
+  const seenUnits = useRef<Unit[]>([])
   const logRef = useRef<HTMLDivElement>(null)
   const beatKey = state.aiQueue[0] ? JSON.stringify(state.aiQueue[0]) : ''
   const mobile = Boolean(active && CLASSES[active.classId].move > 0)
@@ -145,6 +149,28 @@ export function BattleScreen({
   }, [state.log.length, chat.length])
 
   useEffect(() => {
+    loadMute()
+    setMute(isMuted())
+  }, [])
+
+  useEffect(() => {
+    const gone = seenUnits.current.filter((unit) => unit.hp > 0 && !state.units.some((next) => next.id === unit.id && next.hp > 0))
+    if (gone.length > 0) {
+      setDying((list) => [...list, ...gone])
+      playSound('death')
+      window.setTimeout(() => {
+        setDying((list) => list.filter((unit) => !gone.some((entry) => entry.id === unit.id)))
+      }, 700)
+    }
+    const last = state.floats[state.floats.length - 1]
+    if (last?.kind === 'blocked') playSound('block')
+    if (last?.kind === 'heal') playSound('heal')
+    if (last?.text === 'FROZEN') playSound('freeze')
+    if (last?.text === 'POISON') playSound('poison')
+    seenUnits.current = state.units
+  }, [state.units, state.floats])
+
+  useEffect(() => {
     const fit = () => {
       const width = GRID * ISO_W
       const height = ISO_PAD + GRID * ISO_H + 8
@@ -176,27 +202,27 @@ export function BattleScreen({
 
   const moveKeys = useMemo(() => {
     if (!playing || state.phase !== 'move' || !active || !mobile) return new Set<string>()
-    const blocked = new Set(
-      state.units.filter((unit) => unit.hp > 0 && unit.id !== active.id).map((unit) => keyOf(unit.x, unit.y)),
-    )
+    const blocked = blockerKeys(state.units, { trees: state.trees, bubbles: state.bubbles }, active.id, CLASSES[active.classId].float)
     return new Set(reachable(active, CLASSES[active.classId].move, blocked).map((tile) => keyOf(tile.x, tile.y)))
-  }, [playing, state.phase, state.units, active, mobile])
+  }, [playing, state.phase, state.units, state.trees, state.bubbles, active, mobile])
 
   const { attackKeys, abilityKeys } = useMemo(() => {
     const attack = new Set<string>()
     const ability = new Set<string>()
-    if (!playing || !active || CLASSES[active.classId].action === 'deepen') return { attackKeys: attack, abilityKeys: ability }
+    if (!playing || !active) return { attackKeys: attack, abilityKeys: ability }
+    const field = { trees: state.trees, bubbles: state.bubbles }
+    const red = new Set(['strike', 'line', 'cross', 'splash', 'boulder', 'arc', 'poison', 'frost'])
     for (let y = 0; y < 11; y += 1) {
       for (let x = 0; x < 11; x += 1) {
-        const preview = previewAction(state.units, active, active, { x, y })
+        const preview = previewAction(state.units, active, active, { x, y }, field)
         if (!preview) continue
         const key = keyOf(x, y)
-        if (preview.kind === 'strike' || preview.kind === 'lance') attack.add(key)
+        if (red.has(preview.kind)) attack.add(key)
         else ability.add(key)
       }
     }
     return { attackKeys: attack, abilityKeys: ability }
-  }, [playing, state.units, active])
+  }, [playing, state.units, state.trees, state.bubbles, active])
 
   const aoeKeys = useMemo(() => {
     const keys = new Set<string>()
@@ -204,7 +230,7 @@ export function BattleScreen({
       for (const tile of disk(active, 2)) keys.add(keyOf(tile.x, tile.y))
     }
     if (hover && playing && active) {
-      const preview = previewAction(state.units, active, active, hover)
+      const preview = previewAction(state.units, active, active, hover, { trees: state.trees, bubbles: state.bubbles })
       for (const tile of preview?.tiles ?? []) keys.add(keyOf(tile.x, tile.y))
     }
     return keys
@@ -243,7 +269,7 @@ export function BattleScreen({
       else shroud = 'own'
     }
     const key = keyOf(x, y)
-    const aim = locked && active ? previewAction(state.units, active, active, locked) : null
+    const aim = locked && active ? previewAction(state.units, active, active, locked, { trees: state.trees, bubbles: state.bubbles }) : null
     const blast = Boolean(aim?.tiles.some((tile) => tile.x === x && tile.y === y))
     return {
       move: moveKeys.has(key),
@@ -256,10 +282,11 @@ export function BattleScreen({
   }
 
   const aimTile = locked ?? hover
-  const preview = playing && aimTile && active ? previewAction(state.units, active, active, aimTile) : null
+  const preview = playing && aimTile && active ? previewAction(state.units, active, active, aimTile, { trees: state.trees, bubbles: state.bubbles }) : null
   const hoverUnit = hover ? state.units.find((unit) => unit.hp > 0 && unit.x === hover.x && unit.y === hover.y) : undefined
   const subject = hoverUnit ?? active
   const activeTitle = active ? CLASSES[active.classId].name : 'Waiting'
+  const ordered = state.units.filter((unit) => unit.hp > 0).sort(compareTurn)
   const lines = state.log
     .map((line) => ({ id: line.id, text: logText(line, viewer) }))
     .filter((line): line is { id: number; text: string } => Boolean(line.text))
@@ -275,8 +302,9 @@ export function BattleScreen({
 
   function beginWalk(x: number, y: number) {
     if (!active || walk || state.phase !== 'move') return
-    const blocked = new Set(state.units.filter((unit) => unit.hp > 0 && unit.id !== active.id).map((unit) => keyOf(unit.x, unit.y)))
+    const blocked = blockerKeys(state.units, { trees: state.trees, bubbles: state.bubbles }, active.id, CLASSES[active.classId].float)
     const path = pathTo(active, { x, y }, CLASSES[active.classId].move, blocked)
+    playSound('move')
     if (!path || path.length === 0) return
     setWalk({ id: active.id, path, step: 0 })
   }
@@ -284,6 +312,7 @@ export function BattleScreen({
   function strike(x: number, y: number) {
     if (!active || walk) return
     const target = state.units.find((unit) => unit.hp > 0 && unit.x === x && unit.y === y)
+    playSound(active.classId)
     setAttackFx({ classId: active.classId, from: { x: active.x, y: active.y }, to: { x, y } })
     if (target) {
       window.setTimeout(() => setHitId(target.id), active.classId === 'artillerist' ? 420 : 280)
@@ -304,11 +333,11 @@ export function BattleScreen({
           : ''
 
   return (
-    <div className={`battle-screen fullscreen${attackFx?.classId === 'artillerist' || attackFx?.classId === 'colossus' ? ' shake' : ''}`} data-testid="battle">
+    <div className={`battle-screen fullscreen${attackFx && ['artillerist', 'colossus', 'mason', 'thornsmith', 'enforcer'].includes(attackFx.classId) ? ' shake' : ''}`} data-testid="battle">
       <div className="battle-stage">
         <div className="board-fit" style={{ transform: `scale(${boardScale})` }}>
         <Board
-          units={drawn}
+          units={[...drawn, ...dying.map((unit) => ({ unit, intel: 'full' as const, veiled: false, dying: true }))]}
           activeId={state.activeId}
           metals={{ a: '#3d5bff', b: '#e10600' }}
           marks={marks}
@@ -322,18 +351,27 @@ export function BattleScreen({
           attackFrom={attackFx?.from ?? null}
           attackTo={attackFx?.to ?? null}
           hitId={hitId}
-          showArrows={ours && state.phase === 'face' && !walk}
-          facePreview={facePreview}
-          onArrow={(dir) => dispatch({ type: 'FACE', dir })}
-          onArrowHover={setFacePreview}
+          trees={state.trees}
+          bubbles={state.bubbles}
+          ghosts={locked && preview ? preview.hits.map((hit) => ({ x: hit.x, y: hit.y, text: `-${hit.amount}` })) : []}
           onHover={setHover}
           onTile={(x, y) => {
             if (walk) return
-            if (ours && state.phase === 'face' && active && active.x === x && active.y === y) {
-              dispatch({ type: 'FACE', dir: facePreview ?? active.facing })
-              return
+            if (ours && state.phase === 'face' && active) {
+              if (active.x === x && active.y === y) {
+                dispatch({ type: 'FACE', dir: active.facing })
+                return
+              }
+              if (Math.max(Math.abs(active.x - x), Math.abs(active.y - y)) === 1) {
+                dispatch({ type: 'FACE', dir: dirToward(active, { x, y }) })
+                return
+              }
             }
             if (!playing) return
+            if (state.phase === 'move' && active && active.x === x && active.y === y) {
+              dispatch({ type: 'HOLD' })
+              return
+            }
             const key = keyOf(x, y)
             if (moveKeys.has(key)) {
               setLocked(null)
@@ -366,6 +404,13 @@ export function BattleScreen({
         </div>
         {active?.team === 'b' && <em data-testid="turn-timer">{secondsLeft}s</em>}
       </div>
+      <ol className="turn-strip" data-testid="turn-strip">
+        {ordered.slice(0, 8).map((unit) => (
+          <li key={unit.id} className={unit.id === state.activeId ? 'now' : ''} data-class={unit.classId}>
+            <img src={spriteUrl(unit.classId, unit.facing)} alt="" />
+          </li>
+        ))}
+      </ol>
       <aside className="unit-card" data-testid="unit-info">
         {subject ? (
           <>
@@ -378,10 +423,12 @@ export function BattleScreen({
               <span className="iso-hp hud-hp"><span style={{ width: `${(subject.hp / subject.maxHp) * 100}%` }} /></span>
               <div className="stat-blocks">
                 <span><b>{CLASSES[subject.classId].power}</b>Power</span>
-                <span><b>{CLASSES[subject.classId].armor}</b>Armor</span>
+                <span><b>{CLASSES[subject.classId].armor}%</b>Armor</span>
                 <span><b>{CLASSES[subject.classId].block}%</b>Block</span>
               </div>
-              <p className="wait-line">{subject.id === active?.id ? 'Ready' : `Wait ${Math.max(1, subject.readyAt - state.cycle)} turn!`}</p>
+              <p className="fine">Move {CLASSES[subject.classId].move} · Range {CLASSES[subject.classId].minRange === CLASSES[subject.classId].range ? CLASSES[subject.classId].range : `${CLASSES[subject.classId].minRange}–${CLASSES[subject.classId].range}`} · Recovery {CLASSES[subject.classId].recovery}</p>
+              <p className="wait-line">{subject.id === active?.id ? 'Ready' : `Recovery ${CLASSES[subject.classId].recovery}`}</p>
+              <p>{CLASSES[subject.classId].blurb}</p>
             </div>
           </>
         ) : (
@@ -410,24 +457,10 @@ export function BattleScreen({
         </form>
       </div>
       <div className="corner-controls">
-        {active && CLASSES[active.classId].action === 'deepen' && ours && (
-          <button
-            type="button"
-            data-testid="action-fog"
-            onMouseEnter={() => setDeepHover(true)}
-            onMouseLeave={() => setDeepHover(false)}
-            onClick={() => {
-              setAttackFx({ classId: 'fog', from: { x: active.x, y: active.y }, to: { x: active.x, y: active.y } })
-              window.setTimeout(() => setAttackFx(null), 720)
-              dispatch({ type: 'DEEPEN' })
-            }}
-          >
-            Vent
-          </button>
-        )}
         {ours && state.phase !== 'face' && (
           <button type="button" data-testid="action-end" onClick={() => dispatch({ type: 'END_TURN' })}>End Turn</button>
         )}
+        <button type="button" data-testid="mute" onClick={() => { const next = !muted; setMute(next); setMuted(next) }}>{muted ? 'Sound' : 'Mute'}</button>
         <button type="button" data-testid="open-guide" onClick={onGuide}>Guide</button>
         <button type="button" data-testid="leave-match" onClick={onLeave}>Leave</button>
       </div>
