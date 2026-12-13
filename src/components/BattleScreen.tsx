@@ -174,7 +174,7 @@ export function BattleScreen({
     const fit = () => {
       const width = GRID * ISO_W
       const height = ISO_PAD + GRID * ISO_H + 8
-      setBoardScale(Math.min((window.innerWidth * 0.94) / width, (window.innerHeight * 0.92) / height))
+      setBoardScale(Math.min((window.innerWidth * 0.98) / width, (window.innerHeight * 0.96) / height))
     }
     fit()
     window.addEventListener('resize', fit)

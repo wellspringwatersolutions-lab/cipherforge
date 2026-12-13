@@ -204,7 +204,7 @@ export function Board({
             {blip ? (
               <span className="iso-blip" aria-hidden="true">?</span>
             ) : (
-              <img className="iso-sprite" src={spriteUrl(unit.classId, facing)} alt="" draggable={false} />
+              <img className="iso-sprite" src={spriteUrl(unit.classId, facing)} alt="" draggable={false} width={256} height={320} />
             )}
             {!blip && (
               <span className="iso-hp" aria-hidden="true">
